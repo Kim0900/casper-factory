@@ -156,12 +156,27 @@ final class CsvLogger implements Closeable {
             json.append("  ").append(json(v.getKey())).append(": ").append(json(v.getValue()));
         }
         json.append("\n}\n");
-        if (!budget.setMetadata(json.toString().getBytes(StandardCharsets.UTF_8).length))
+        byte[] data = json.toString().getBytes(StandardCharsets.UTF_8);
+        // G1V4 P1: old session.json and the new tmp coexist until rename — budget the peak, not just the new size.
+        if (!budget.beginMetadataRewrite(data.length))
             throw new IOException("Log hard cap: metadata does not fit");
         File temp = new File(sessionDir, "session.json.tmp");
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8)) { w.write(json.toString()); }
-        if (!temp.renameTo(new File(sessionDir, "session.json"))) throw new IOException("Metadata commit failed");
+        try (FileOutputStream out = new FileOutputStream(temp)) { out.write(data); }
+        catch (IOException ex) {
+            boolean left = temp.exists() && !temp.delete();
+            budget.abortMetadataRewrite(left ? temp.length() : 0, left);
+            throw ex;
+        }
+        if (afterTempWrite != null) afterTempWrite.run();
+        if (!temp.renameTo(new File(sessionDir, "session.json"))) {
+            boolean left = !temp.delete() && temp.exists();
+            budget.abortMetadataRewrite(data.length, left);
+            throw new IOException("Metadata commit failed");
+        }
+        budget.commitMetadata(data.length);
     }
+    /** Test hook only (null in production): runs after session.json.tmp is written, before rename. */
+    Runnable afterTempWrite;
     void finish(long endNanos, String reason) throws IOException {
         IOException failure = null;
         try { event(System.currentTimeMillis(), endNanos, "END", reason); }

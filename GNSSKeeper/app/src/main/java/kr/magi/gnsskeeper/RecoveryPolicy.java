@@ -20,7 +20,20 @@ final class RecoveryPolicy {
 
     static Outcome onSystemRestart(RecoveryState.Store store, RecoveryState s, ExitReasons.Kind priorExit,
             int bootCount, long elapsedMs) {
+        return onSystemRestart(store, s, false, priorExit, bootCount, elapsedMs);
+    }
+
+    /**
+     * @param userStopFlag durable stop flag (UserStopFlag). Checked right after halted so that a stop whose prefs
+     *                     commit failed (run_intent may still read true) is never restored. G1V4 P1.
+     */
+    static Outcome onSystemRestart(RecoveryState.Store store, RecoveryState s, boolean userStopFlag,
+            ExitReasons.Kind priorExit, int bootCount, long elapsedMs) {
         if (s.halted) return Outcome.SKIP_HALTED;                       // 1. halted first, before anything else
+        if (userStopFlag) {                                              // 1b. durable in-app stop marker
+            if (s.runIntent) { s.runIntent = false; s.sessionClosed = true; store.commit(s); } // best effort repair
+            return Outcome.SKIP_USER_STOP;
+        }
         if (!s.runIntent) return Outcome.SKIP_NOT_RUNNING;               // 2. user switched it off in the app
         if (priorExit == ExitReasons.Kind.USER_STOP) {                   // 3. Task Manager / force stop
             s.runIntent = false;
@@ -58,8 +71,38 @@ final class RecoveryPolicy {
         return store.commit(s);
     }
 
-    static boolean onUserStop(RecoveryState.Store store, RecoveryState s) {
+    /** Result of an in-app stop. {@code durable} = at least one of flag/prefs landed, so no sticky restore. */
+    static final class StopResult {
+        final boolean flagWritten, prefsCommitted;
+        StopResult(boolean flagWritten, boolean prefsCommitted) { this.flagWritten = flagWritten; this.prefsCommitted = prefsCommitted; }
+        boolean durable() { return flagWritten || prefsCommitted; }
+    }
+
+    /**
+     * In-app stop (G1V4 P1). Order: durable flag first, then prefs (retried once). The flag alone is enough to
+     * block a later STICKY restore even if prefs never landed.
+     */
+    static StopResult onUserStop(RecoveryState.Store store, RecoveryState s, UserStopFlag flag) {
+        boolean flagOk = flag != null && flag.set();
         s.runIntent = false; s.sessionClosed = true;
-        return store.commit(s);
+        boolean prefsOk = store.commit(s) || store.commit(s);
+        return new StopResult(flagOk, prefsOk);
+    }
+
+    /** Legacy form (no flag) — prefs only. */
+    static boolean onUserStop(RecoveryState.Store store, RecoveryState s) {
+        return onUserStop(store, s, null).prefsCommitted;
+    }
+
+    /**
+     * Explicit start: commit the new state first; clear the stop flag only if that commit landed.
+     * @return true when the state committed. Auto restore is armed only if this is true AND {@code flagCleared[0]};
+     *         a flag-clear failure keeps the flag (auto restore stays blocked — safe direction).
+     */
+    static boolean onManualStart(RecoveryState.Store store, RecoveryState s, String mode, UserStopFlag flag, boolean[] flagCleared) {
+        boolean ok = onManualStart(store, s, mode);
+        boolean cleared = ok && (flag == null || flag.clear());
+        if (flagCleared != null && flagCleared.length > 0) flagCleared[0] = cleared;
+        return ok;
     }
 }

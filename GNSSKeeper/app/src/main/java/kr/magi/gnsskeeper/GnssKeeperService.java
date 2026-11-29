@@ -69,6 +69,7 @@ public final class GnssKeeperService extends Service {
 
     private final Object recoveryLock = new Object();
     private RecoveryState.Store store;
+    private UserStopFlag stopFlag;
     private RecoveryState rstate;
     private int heartbeatTicks;
     // Worker-owned recovery/observation fields.
@@ -116,6 +117,7 @@ public final class GnssKeeperService extends Service {
         GnssSnapshot.observerRegistered = false;
         manager = getSystemService(LocationManager.class);
         store = new RecoveryStore(this);
+        stopFlag = new UserStopFlag(getFilesDir());
         synchronized (recoveryLock) { rstate = store.load(); }
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
@@ -147,8 +149,17 @@ public final class GnssKeeperService extends Service {
         activeStartId = startId;
         if (intent == null) return onSystemRestart(startId); // §18-1/§18-2: system STICKY re-creation
         if (ACTION_STOP.equals(action)) {
-            synchronized (recoveryLock) { RecoveryPolicy.onUserStop(store, rstate); } // run_intent=false first
+            RecoveryPolicy.StopResult stop;
+            synchronized (recoveryLock) { stop = RecoveryPolicy.onUserStop(store, rstate, stopFlag); } // flag + run_intent=false first
             long e = sessions.nextEpoch();
+            final RecoveryPolicy.StopResult stopRes = stop;
+            sessions.control(e, () -> note("USER_STOP_PERSIST", "flag=" + (stopRes.flagWritten ? 1 : 0)
+                    + ";prefs=" + (stopRes.prefsCommitted ? 1 : 0)));
+            if (!stop.durable()) {
+                // Neither marker landed: the process may still be re-created by the system. Remove the sticky
+                // contract now (stopSelf below) and tell the user, rather than failing silently.
+                postAlert("중지 상태 저장 실패", "자동 재시작이 일어날 수 있습니다. 앱을 열어 상태를 확인하세요.", null);
+            }
             requestedMode = GnssSnapshot.MODE_NONE;
             GnssSnapshot.running = false; GnssSnapshot.phase = "STOPPING";
             sessions.control(e, () -> {
@@ -171,6 +182,7 @@ public final class GnssKeeperService extends Service {
         boolean liveInProcess = !GnssSnapshot.MODE_NONE.equals(requestedMode);
         StartContext ctx;
         boolean committed;
+        boolean[] flagCleared = new boolean[1];
         synchronized (recoveryLock) {
             RecoveryState prev = rstate.copy();
             ExitReasons.Record exit = liveInProcess ? null : matchExit(prev);
@@ -178,10 +190,12 @@ public final class GnssKeeperService extends Service {
             boolean userStopped = exit != null && exit.kind() == ExitReasons.Kind.USER_STOP;
             ctx = new StartContext(cause, prev, exit, !liveInProcess && prev.runIntent && !prev.sessionClosed && !userStopped, 0);
             addExitNotes(ctx);
-            committed = RecoveryPolicy.onManualStart(store, rstate, mode); // the only halt reset
+            committed = RecoveryPolicy.onManualStart(store, rstate, mode, stopFlag, flagCleared); // the only halt reset
+            if (committed && !flagCleared[0])
+                ctx.notes.add(new String[]{"USER_STOP_FLAG_CLEAR_FAIL", "auto_restart=disabled_for_session"});
         }
         if (!committed) ctx.notes.add(new String[]{"RECOVERY_STATE_COMMIT_FAIL", "auto_restart=disabled_for_session"});
-        return beginStart(mode, ctx, startId, committed);
+        return beginStart(mode, ctx, startId, committed && flagCleared[0]);
     }
 
     /** §18-6 restore order. Nothing touches foreground service or location before the attempt is persisted. */
@@ -195,7 +209,7 @@ public final class GnssKeeperService extends Service {
             ExitReasons.Record exit = matchExit(prev);
             if (exit != null) rstate.markSeen(exit.key());
             ExitReasons.Kind kind = exit == null ? ExitReasons.Kind.UNKNOWN : exit.kind();
-            outcome = RecoveryPolicy.onSystemRestart(store, rstate, kind, bootCount(), SystemClock.elapsedRealtime());
+            outcome = RecoveryPolicy.onSystemRestart(store, rstate, stopFlag.isSet(), kind, bootCount(), SystemClock.elapsedRealtime());
             long now = System.currentTimeMillis();
             ctx = new StartContext(CAUSE_AUTO, prev, exit, !prev.sessionClosed, rstate.history.size());
             addExitNotes(ctx);

@@ -145,7 +145,7 @@ public final class RecoveryV03Test {
 
     // ---- §18-0 log cap ----
     @Test public void budgetStopsSummaryAtCapMinusReserveAndNeverExceedsHardCap() {
-        LogBudget b = new LogBudget(1_000, 100);
+        LogBudget b = new LogBudget(1_000, 100, 0);
         assertTrue(b.trySummary(850)); assertTrue(b.trySummary(50)); assertFalse(b.trySummary(1));
         assertTrue(b.capped()); assertFalse(b.trySummary(1));
         assertTrue(b.tryTerminal(90)); assertFalse(b.tryTerminal(20)); assertTrue(b.total() <= 1_000);
@@ -153,7 +153,7 @@ public final class RecoveryV03Test {
     }
     @Test public void cappedLoggerStopsSummaryWritesRecordsLogCapAndStillCloses() throws Exception {
         File root = Files.createTempDirectory("keeper-cap-").toFile();
-        LogBudget budget = new LogBudget(4_096, 1_024);
+        LogBudget budget = new LogBudget(4_096, 1_024, 256);
         CsvLogger l = new CsvLogger(root, "ACTIVE", 1, 2_000_000_000L, Map.of("experiment_id", "cap-test"), CsvLogger.FILES, budget);
         for (int i = 0; i < 200; i++)
             l.logObserver(new LocationSample(1, 3_000_000_000L + i, 3_100_000_000L + i, i, 1, 2, 3, 4, 5, 6, "gps", false));
@@ -207,6 +207,101 @@ public final class RecoveryV03Test {
         assertEquals(Arrays.asList(p), RequestSpec.forStart(GnssSnapshot.MODE_PASSIVE, "MANUAL"));
         assertEquals(Arrays.asList(p, g, RequestSpec.GNSS_STATUS, RequestSpec.GNSS_MEASUREMENTS),
                 RequestSpec.forStart(GnssSnapshot.MODE_ACTIVE, "MANUAL"));
+    }
+
+    // ---- G1V4 P1 (카산드라 #8025): stop persistence ----
+    @Test public void stopCommitFailureThenProcessDeathIsNotRestoredBecauseOfDurableFlag() throws Exception {
+        MemStore store = new MemStore();
+        store.commit(running("ACTIVE"));                     // persisted: run_intent=true
+        store.failCommits = true;                            // the stop's prefs commit will fail
+        UserStopFlag flag = new UserStopFlag(Files.createTempDirectory("keeper-flag-").toFile());
+        RecoveryPolicy.StopResult r = RecoveryPolicy.onUserStop(store, store.load(), flag);
+        assertTrue(r.flagWritten); assertFalse(r.prefsCommitted); assertTrue(r.durable());
+        assertTrue(store.saved.runIntent);                   // prefs still say "running"
+        // process death → STICKY re-creation reads the stale prefs, but the flag blocks the restore
+        RecoveryState reloaded = store.load();
+        assertEquals(RecoveryPolicy.Outcome.SKIP_USER_STOP,
+                RecoveryPolicy.onSystemRestart(store, reloaded, flag.isSet(), ExitReasons.Kind.OS_KILL, 1, 10));
+        // control: without the flag the same stale prefs WOULD restore — this is the defect being closed
+        MemStore control = new MemStore(); control.commit(running("ACTIVE"));
+        assertEquals(RecoveryPolicy.Outcome.RESTORE,
+                RecoveryPolicy.onSystemRestart(control, control.load(), false, ExitReasons.Kind.OS_KILL, 1, 10));
+    }
+    @Test public void stopFlagSurvivesNewInstanceAndPrefsRetryOnce() throws Exception {
+        java.io.File dir = Files.createTempDirectory("keeper-flag-").toFile();
+        MemStore store = new MemStore();
+        RecoveryPolicy.StopResult r = RecoveryPolicy.onUserStop(store, running("PASSIVE"), new UserStopFlag(dir));
+        assertTrue(r.flagWritten && r.prefsCommitted);
+        assertFalse(store.saved.runIntent);
+        assertTrue(new UserStopFlag(dir).isSet());           // durable across process (new object, same file)
+    }
+    @Test public void manualStartClearsFlagOnlyAfterItsOwnCommitLands() throws Exception {
+        UserStopFlag flag = new UserStopFlag(Files.createTempDirectory("keeper-flag-").toFile());
+        assertTrue(flag.set());
+        MemStore store = new MemStore(); store.failCommits = true;
+        boolean[] cleared = new boolean[1];
+        assertFalse(RecoveryPolicy.onManualStart(store, new RecoveryState(), "ACTIVE", flag, cleared));
+        assertFalse(cleared[0]); assertTrue(flag.isSet());   // commit failed → flag kept (no auto restore)
+        store.failCommits = false;
+        assertTrue(RecoveryPolicy.onManualStart(store, new RecoveryState(), "ACTIVE", flag, cleared));
+        assertTrue(cleared[0]); assertFalse(flag.isSet());
+        assertEquals(RecoveryPolicy.Outcome.RESTORE,
+                RecoveryPolicy.onSystemRestart(store, store.load(), flag.isSet(), ExitReasons.Kind.OS_KILL, 1, 10));
+    }
+    @Test public void haltStillCheckedBeforeStopFlag() {
+        MemStore store = new MemStore(); RecoveryState s = running("ACTIVE"); s.halted = true;
+        assertEquals(RecoveryPolicy.Outcome.SKIP_HALTED,
+                RecoveryPolicy.onSystemRestart(store, s, true, ExitReasons.Kind.OS_KILL, 1, 10));
+    }
+
+    // ---- G1V4 P1 (카산드라 #8025): hard cap counts old session.json + tmp together ----
+    @Test public void metadataRewriteBudgetsPeakOfOldPlusNewCopy() {
+        LogBudget b = new LogBudget(1_000, 100, 50);
+        assertTrue(b.setMetadata(200));                      // first copy (no old file)
+        // rows must leave room for a second copy (200) + slack (50): limit 1000 - 100 - 250 - 200 = 450
+        assertTrue(b.trySummary(450)); assertFalse(b.trySummary(1));
+        assertTrue(b.tryTerminal(100)); assertFalse(b.tryTerminal(1));   // 1000 - 250 - 200 - 450 = 100
+        assertTrue(b.beginMetadataRewrite(250));             // peak = 550 + 200 old + 250 new = 1000
+        assertFalse(b.beginMetadataRewrite(251));
+        b.commitMetadata(250);
+        assertTrue(b.total() <= 1_000);
+        b.abortMetadataRewrite(30, true);                    // undeletable tmp is accounted
+        assertEquals(830, b.total());
+    }
+    @Test public void actualDirectoryBytesStayUnderCapEvenWhileTmpCoexists() throws Exception {
+        File root = Files.createTempDirectory("keeper-peak-").toFile();
+        LogBudget budget = new LogBudget(8_192, 1_024, 256);
+        CsvLogger l = new CsvLogger(root, "ACTIVE", 1, 2_000_000_000L, Map.of("experiment_id", "peak-test"), CsvLogger.FILES, budget);
+        for (int i = 0; i < 400; i++)
+            l.logObserver(new LocationSample(1, 3_000_000_000L + i, 3_100_000_000L + i, i, 1, 2, 3, 4, 5, 6, "gps", false));
+        assertTrue(l.capped());
+        for (int i = 0; i < 50; i++) l.event(5, 6, "RECOVERY_GAP", "gap_s=" + i + ".0;fill=xxxxxxxxxxxxxxxx");
+        long[] peak = {0}; boolean[] tmpSeen = {false};
+        l.afterTempWrite = () -> {
+            long sum = 0;
+            for (File f : l.sessionDir.listFiles()) if (f.isFile()) { sum += f.length(); if (f.getName().endsWith(".tmp")) tmpSeen[0] = true; }
+            peak[0] = Math.max(peak[0], sum);
+        };
+        l.finish(4_000_000_000L, "TEST_END");
+        assertTrue("hook ran with tmp present", tmpSeen[0]);
+        assertTrue("peak " + peak[0] + " > hard cap", peak[0] <= 8_192);
+        long total = 0; for (File f : l.sessionDir.listFiles()) total += f.length();
+        assertTrue(total <= 8_192);
+        assertFalse(new File(l.sessionDir, "session.json.tmp").exists());
+    }
+    @Test public void failedRenameRemovesTmpAndStaysUnderCap() throws Exception {
+        File root = Files.createTempDirectory("keeper-rename-").toFile();
+        LogBudget budget = new LogBudget(8_192, 1_024, 256);
+        CsvLogger l = new CsvLogger(root, "ACTIVE", 1, 2_000_000_000L, Map.of("experiment_id", "rename-test"), CsvLogger.FILES, budget);
+        File meta = new File(l.sessionDir, "session.json");
+        assertTrue(meta.delete()); assertTrue(meta.mkdir());                 // a non-empty directory blocks the rename
+        assertTrue(new File(meta, "blocker").createNewFile());
+        try { l.finish(4_000_000_000L, "TEST_END"); fail("rename should fail"); }
+        catch (java.io.IOException expected) { /* metadata commit failed */ }
+        assertFalse(new File(l.sessionDir, "session.json.tmp").exists());
+        long total = 0; for (File f : l.sessionDir.listFiles()) if (f.isFile()) total += f.length();
+        assertTrue(total <= 8_192);
+        assertTrue(budget.total() <= 8_192);
     }
 
     /** Cause strings duplicated here so this pure test does not load the Android Service class. */
