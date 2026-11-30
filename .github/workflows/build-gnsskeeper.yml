@@ -113,6 +113,17 @@ jobs:
             GNSSKeeper/signed-out/GNSSKeeper-v0.3.0-signed.apk
             GNSSKeeper/signed-out/GNSSKeeper-v0.3.0-signed.apk.sha256
           if-no-files-found: error
+      # Q-1130-G1D: hand-off bundle for the apk-drop job (unsigned APK + apksigner.jar only).
+      - name: Upload APK drop bundle
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnsskeeper-apk-drop-bundle
+          path: |
+            GNSSKeeper/app/build/outputs/apk/release/app-release-unsigned.apk
+            GNSSKeeper/staging-tools/apksigner.jar
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,3 +136,62 @@ jobs:
             GNSSKeeper/app/build/intermediates/merged_manifests/release/
             GNSSKeeper/staging-tools/
           if-no-files-found: error
+
+  # Q-1130-G1D: publish unsigned APK + apksigner.jar (+ SHA256) to branch apk-drop/gnsskeeper
+  # so that signing can happen outside Actions without secrets. No keys or secrets used.
+  # Runs only after build (tests + assembleRelease) succeeded, never on pull_request.
+  # contents: write is granted to this job only; force push is limited to apk-drop/gnsskeeper.
+  apk-drop:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gnsskeeper-apk-drop
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: gnsskeeper-apk-drop-bundle
+          path: ${{ runner.temp }}/drop-in
+      - name: Commit bundle to apk-drop/gnsskeeper (overwrite)
+        shell: bash
+        env:
+          DROP_BRANCH: apk-drop/gnsskeeper
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/drop-in"
+          APK="$(find "$IN" -type f -name app-release-unsigned.apk -print -quit)"
+          JAR="$(find "$IN" -type f -name apksigner.jar -print -quit)"
+          test -s "$APK"
+          test -s "$JAR"
+          OUT="$RUNNER_TEMP/drop-out"
+          rm -rf "$OUT"; mkdir -p "$OUT/tools/lib"
+          cp "$APK" "$OUT/app-release-unsigned.apk"
+          cp "$JAR" "$OUT/tools/lib/apksigner.jar"
+          (cd "$OUT" && sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256 \
+            && sha256sum tools/lib/apksigner.jar > tools/lib/apksigner.jar.sha256)
+          {
+            echo "source_ref=$SOURCE_REF"
+            echo "source_sha=$SOURCE_SHA"
+            echo "build_tools=36.0.0"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "note=unsigned release APK; sign outside CI and verify cert SHA256 2473280c7bcaaa63543d39ee5b16a3b75150573f882d5c0efea887a7b6cb3038"
+          } > "$OUT/SOURCE.txt"
+          cat "$OUT/app-release-unsigned.apk.sha256" "$OUT/tools/lib/apksigner.jar.sha256"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan apk-drop-tmp
+          git rm -rq --cached . || true
+          git clean -fdxq
+          cp -R "$OUT"/. .
+          git add -A
+          git commit -q -m "apk-drop: GNSSKeeper unsigned APK from ${SOURCE_SHA:0:7} (run $GITHUB_RUN_ID)"
+          git push -f origin "HEAD:refs/heads/$DROP_BRANCH"
+          echo "drop_head=$(git rev-parse HEAD)"
