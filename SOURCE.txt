@@ -1,0 +1,5 @@
+source_ref=refs/heads/main
+source_sha=084779055f10aadedbcbde63b136d9338bac18bd
+build_tools=36.0.0
+run_id=46336968426
+note=unsigned release APK; sign outside CI and verify cert SHA256 2473280c7bcaaa63543d39ee5b16a3b75150573f882d5c0efea887a7b6cb3038
