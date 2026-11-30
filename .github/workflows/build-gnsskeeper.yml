@@ -41,6 +41,89 @@ jobs:
           mkdir -p GNSSKeeper/staging-tools/lib64
           cp "$ANDROID_HOME/build-tools/36.0.0/lib64/libc++.so" GNSSKeeper/staging-tools/lib64/
           test -s GNSSKeeper/app/build/outputs/apk/release/app-release-unsigned.apk
+      # Q-1129-G1S: dedicated-key signing. Secrets only on push (main / fix/gnsskeeper-030)
+      # or workflow_dispatch, never on pull_request. Missing secrets -> skip (unsigned only).
+      - name: Detect dedicated signing secrets
+        id: signing
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+        shell: bash
+        env:
+          KEEPER_B64: ${{ secrets.GNSS_KEEPER_KEYSTORE_B64 }}
+          KEEPER_STOREPASS: ${{ secrets.GNSS_KEEPER_STORE_PASSWORD }}
+          KEEPER_ALIAS: ${{ secrets.GNSS_KEEPER_KEY_ALIAS }}
+          KEEPER_KEYPASS: ${{ secrets.GNSS_KEEPER_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEEPER_B64" && -n "$KEEPER_STOREPASS" && -n "$KEEPER_ALIAS" && -n "$KEEPER_KEYPASS" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GNSS Keeper signing secrets unavailable - signing skipped, unsigned APK only."
+          fi
+      - name: Sign release APK with dedicated key and verify certificate
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        env:
+          KEEPER_B64: ${{ secrets.GNSS_KEEPER_KEYSTORE_B64 }}
+          GNSS_KEEPER_STORE_PASSWORD: ${{ secrets.GNSS_KEEPER_STORE_PASSWORD }}
+          GNSS_KEEPER_KEY_ALIAS: ${{ secrets.GNSS_KEEPER_KEY_ALIAS }}
+          GNSS_KEEPER_KEY_PASSWORD: ${{ secrets.GNSS_KEEPER_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: 2473280c7bcaaa63543d39ee5b16a3b75150573f882d5c0efea887a7b6cb3038
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          KS="$RUNNER_TEMP/gnsskeeper-signing.p12"
+          IN=GNSSKeeper/app/build/outputs/apk/release/app-release-unsigned.apk
+          OUT_DIR=GNSSKeeper/signed-out
+          ALIGNED="$RUNNER_TEMP/gnsskeeper-aligned.apk"
+          OUT="$OUT_DIR/GNSSKeeper-v0.3.0-signed.apk"
+          mkdir -p "$OUT_DIR"
+          printf '%s' "$KEEPER_B64" | base64 --decode > "$KS"
+          test -s "$KS"
+          "$BT/zipalign" -p -f 4 "$IN" "$ALIGNED"
+          "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 \
+            --ks-key-alias "$GNSS_KEEPER_KEY_ALIAS" \
+            --ks-pass env:GNSS_KEEPER_STORE_PASSWORD \
+            --key-pass env:GNSS_KEEPER_KEY_PASSWORD \
+            --out "$OUT" "$ALIGNED"
+          rm -f "$KS" "$ALIGNED"
+          CERTS="$("$BT/apksigner" verify --verbose --print-certs "$OUT")"
+          N_SIGNERS="$(printf '%s\n' "$CERTS" | grep -c 'certificate SHA-256 digest:' || true)"
+          ACTUAL="$(printf '%s\n' "$CERTS" | grep -m1 'certificate SHA-256 digest:' | awk -F': ' '{print $2}' | tr -d ' :' | tr 'A-F' 'a-f')"
+          echo "signers=$N_SIGNERS cert_sha256=$ACTUAL"
+          if [[ "$N_SIGNERS" != "1" || "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Signer certificate mismatch (expected $EXPECTED_CERT_SHA256)"
+            rm -f "$OUT"
+            exit 1
+          fi
+          (cd "$OUT_DIR" && sha256sum GNSSKeeper-v0.3.0-signed.apk > GNSSKeeper-v0.3.0-signed.apk.sha256 \
+            && printf 'cert_sha256  %s\n' "$ACTUAL" >> GNSSKeeper-v0.3.0-signed.apk.sha256 \
+            && cat GNSSKeeper-v0.3.0-signed.apk.sha256)
+      - name: Remove temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/gnsskeeper-signing.p12" "$RUNNER_TEMP/gnsskeeper-aligned.apk"
+      - name: Upload signed APK
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GNSSKeeper-v0.3.0-signed
+          path: |
+            GNSSKeeper/signed-out/GNSSKeeper-v0.3.0-signed.apk
+            GNSSKeeper/signed-out/GNSSKeeper-v0.3.0-signed.apk.sha256
+          if-no-files-found: error
+      # Q-1130-G1D: hand-off bundle for the apk-drop job (unsigned APK + apksigner.jar only).
+      - name: Upload APK drop bundle
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnsskeeper-apk-drop-bundle
+          path: |
+            GNSSKeeper/app/build/outputs/apk/release/app-release-unsigned.apk
+            GNSSKeeper/staging-tools/apksigner.jar
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,3 +136,62 @@ jobs:
             GNSSKeeper/app/build/intermediates/merged_manifests/release/
             GNSSKeeper/staging-tools/
           if-no-files-found: error
+
+  # Q-1130-G1D: publish unsigned APK + apksigner.jar (+ SHA256) to branch apk-drop/gnsskeeper
+  # so that signing can happen outside Actions without secrets. No keys or secrets used.
+  # Runs only after build (tests + assembleRelease) succeeded, never on pull_request.
+  # contents: write is granted to this job only; force push is limited to apk-drop/gnsskeeper.
+  apk-drop:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gnsskeeper-apk-drop
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: gnsskeeper-apk-drop-bundle
+          path: ${{ runner.temp }}/drop-in
+      - name: Commit bundle to apk-drop/gnsskeeper (overwrite)
+        shell: bash
+        env:
+          DROP_BRANCH: apk-drop/gnsskeeper
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/drop-in"
+          APK="$(find "$IN" -type f -name app-release-unsigned.apk -print -quit)"
+          JAR="$(find "$IN" -type f -name apksigner.jar -print -quit)"
+          test -s "$APK"
+          test -s "$JAR"
+          OUT="$RUNNER_TEMP/drop-out"
+          rm -rf "$OUT"; mkdir -p "$OUT/tools/lib"
+          cp "$APK" "$OUT/app-release-unsigned.apk"
+          cp "$JAR" "$OUT/tools/lib/apksigner.jar"
+          (cd "$OUT" && sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256 \
+            && sha256sum tools/lib/apksigner.jar > tools/lib/apksigner.jar.sha256)
+          {
+            echo "source_ref=$SOURCE_REF"
+            echo "source_sha=$SOURCE_SHA"
+            echo "build_tools=36.0.0"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "note=unsigned release APK; sign outside CI and verify cert SHA256 2473280c7bcaaa63543d39ee5b16a3b75150573f882d5c0efea887a7b6cb3038"
+          } > "$OUT/SOURCE.txt"
+          cat "$OUT/app-release-unsigned.apk.sha256" "$OUT/tools/lib/apksigner.jar.sha256"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan apk-drop-tmp
+          git rm -rq --cached . || true
+          git clean -fdxq
+          cp -R "$OUT"/. .
+          git add -A
+          git commit -q -m "apk-drop: GNSSKeeper unsigned APK from ${SOURCE_SHA:0:7} (run $GITHUB_RUN_ID)"
+          git push -f origin "HEAD:refs/heads/$DROP_BRANCH"
+          echo "drop_head=$(git rev-parse HEAD)"
