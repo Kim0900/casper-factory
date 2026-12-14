@@ -77,6 +77,9 @@ jobs:
           GEUMBOK_SIGNING_PASSWORD: ${{ secrets.GEUMBOK_SIGNING_PASSWORD }}
           GEUMBOK_SIGNING_CERT_SHA256: ${{ secrets.GEUMBOK_SIGNING_CERT_SHA256 }}
         run: bash tools/sign_ci.sh
+      - name: Print signed APK SHA-256 (hashes only)
+        working-directory: GEUMBOK_MIRROR
+        run: cat verification/signed-artifacts.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: geumbok-protected-signed-apks
