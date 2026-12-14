@@ -11,7 +11,11 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLSocket;
+import java.io.DataInputStream;
+import java.security.SecureRandom;
 import kr.magi.mirror.common.Diagnostics;
+import kr.magi.mirror.common.SasExchange;
+import kr.magi.mirror.common.SasPairing;
 import kr.magi.mirror.common.TlsIdentity;
 import kr.magi.mirror.common.WifiRoute;
 import kr.magi.mirror.common.Wire;
@@ -20,7 +24,9 @@ final class StreamServer implements AutoCloseable {
     static final int PORT=38443;
     private final WifiRoute route;
     private final TlsIdentity identity;
-    private final String peerPin;
+    private volatile String peerPin;
+    private final SasExchange.Listener sasListener;
+    private volatile SasExchange exchange;
     private final Diagnostics diagnostics;
     private final Runnable failed;
     private final SyntheticEncoder encoder;
@@ -30,9 +36,11 @@ final class StreamServer implements AutoCloseable {
     private volatile SSLSocket client;
     private volatile ServerSocket server;
 
-    StreamServer(WifiRoute route,TlsIdentity identity,String peerPin,Diagnostics diagnostics,
+    /** peerPin null = six-digit SAS pairing on the first connection; non-null = advanced manual pin (unchanged path). */
+    StreamServer(WifiRoute route,TlsIdentity identity,String peerPin,SasExchange.Listener sasListener,Diagnostics diagnostics,
                  int width,int height,int fps,int bitrate,SyntheticEncoder.Listener preview,Runnable failed) {
-        this.route=route; this.identity=identity; this.peerPin=peerPin; this.diagnostics=diagnostics; this.failed=failed;
+        this.route=route; this.identity=identity; this.peerPin=peerPin; this.sasListener=sasListener;
+        this.diagnostics=diagnostics; this.failed=failed;
         encoder=new SyntheticEncoder(width,height,fps,bitrate,diagnostics,new SyntheticEncoder.Listener() {
             @Override public void config(byte[] data) { configuration=data; }
             @Override public void frame(Wire.Packet packet) {
@@ -46,6 +54,7 @@ final class StreamServer implements AutoCloseable {
     android.graphics.Bitmap map() { return encoder.map; }
     void start() { new Thread(this::run,"synthetic-server").start(); }
     void lowerBitrate() { encoder.lowerBitrate(); }
+    void sasDecision(boolean match) { SasExchange current=exchange; if(current!=null) current.decide(match); }
     private void run() {
         boolean sourceStarted=false;
         long deadline=SystemClock.elapsedRealtime()+120000;
@@ -58,19 +67,38 @@ final class StreamServer implements AutoCloseable {
                 accepted.setTcpNoDelay(true);
                 try {
                     // Listener is bound to the selected Wi-Fi address, never 0.0.0.0.
-                    SSLContext context=identity.context(peerPin);
+                    String pin=peerPin;
+                    TlsIdentity.PeerCapture capture=pin==null?new TlsIdentity.PeerCapture():null;
+                    SSLContext context=pin==null?identity.provisionalContext(capture):identity.context(pin);
                     SSLSocket tls=(SSLSocket)context.getSocketFactory().createSocket(accepted,
                             accepted.getInetAddress().getHostAddress(),accepted.getPort(),true);
                     client=tls; TlsIdentity.configure(tls,false); tls.setSoTimeout(3500);
                     try {tls.startHandshake();} catch(javax.net.ssl.SSLException exception) {throw new SSLHandshakeException("Peer authentication failed");}
                     if(!route.valid() || !running) throw new IOException("Network ended");
-                    diagnostics.connections++; diagnostics.event("TLS_AUTHENTICATED");
+                    diagnostics.connections++; diagnostics.event(pin==null?"TLS_PROVISIONAL":"TLS_AUTHENTICATED");
+                    DataOutputStream output=new DataOutputStream(tls.getOutputStream());
+                    if(pin==null) {
+                        byte[] peerFingerprint=capture.fingerprint();
+                        if(peerFingerprint==null) throw new SasPairing.PairingException("NO_PEER_IDENTITY");
+                        SasPairing pairing=new SasPairing(SasPairing.Role.SENDER,identity.fingerprintBytes(),peerFingerprint,
+                                SasExchange.now(),new SecureRandom());
+                        SasExchange current=new SasExchange(); exchange=current;
+                        try { current.run(pairing,tls,new DataInputStream(tls.getInputStream()),output,sasListener); }
+                        finally { exchange=null; capture.clear(); }
+                        if(!running || !route.valid()) throw new IOException("Network ended");
+                        // Confirmed by both users: the provisional pin becomes this session's pin for reconnects.
+                        peerPin=TlsIdentity.hex(peerFingerprint);
+                        java.util.Arrays.fill(peerFingerprint,(byte)0);
+                        diagnostics.event("SAS_CONFIRMED");
+                        tls.setSoTimeout(3500);
+                    }
+                    // No video encoding or transmission starts before the SAS (or manual pin) check above.
                     if(!sourceStarted) { encoder.start(); diagnostics.encoderCreations++; sourceStarted=true; }
                     queue.clear();
                     long configDeadline=SystemClock.elapsedRealtime()+2500;
                     while(running && configuration==null && SystemClock.elapsedRealtime()<configDeadline) Thread.sleep(10);
                     if(configuration==null) throw new IOException("Encoder configuration unavailable");
-                    try(DataOutputStream output=new DataOutputStream(tls.getOutputStream())) {
+                    {
                         Wire.write(output,new Wire.Packet(Wire.CONFIG,0,0,0,configuration));
                         long freshAfterUs=SystemClock.elapsedRealtimeNanos()/1000;
                         authenticated=true; encoder.requestKeyFrame();
@@ -83,6 +111,8 @@ final class StreamServer implements AutoCloseable {
                             Wire.write(output,frame);
                         }
                     }
+                } catch(SasPairing.PairingException exception) {
+                    diagnostics.event("SAS_REJECTED_TERMINAL"); throw exception;
                 } catch(SSLHandshakeException exception) {
                     diagnostics.event("TLS_REJECTED_TERMINAL"); throw exception;
                 } catch(IOException exception) {
@@ -102,7 +132,7 @@ final class StreamServer implements AutoCloseable {
         client=null;
     }
     @Override public void close() {
-        running=false; disconnect(); queue.clear(); encoder.close();
+        running=false; SasExchange current=exchange; if(current!=null) current.cancel(); disconnect(); queue.clear(); encoder.close();
         ServerSocket listener=server;
         if(listener!=null) try {listener.close();} catch(IOException ignored) { }
     }

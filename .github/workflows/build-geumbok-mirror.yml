@@ -1,7 +1,7 @@
 name: GEUMBOK MIRROR synthetic G2
 on:
   push:
-    branches: ['edison/task232-*']
+    branches: ['edison/task232-*', 'casper/q1214-c70-*']
     paths: ['GEUMBOK_MIRROR/**', '.github/workflows/build-geumbok-mirror.yml']
   workflow_dispatch: {}
 permissions:
@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: warn
   sign:
     needs: verify
-    if: github.repository == 'Kim0900/casper-factory' && (github.ref == 'refs/heads/edison/task232-g2-synthetic' || github.ref == 'refs/heads/main')
+    if: github.repository == 'Kim0900/casper-factory' && (github.ref == 'refs/heads/edison/task232-g2-synthetic' || github.ref == 'refs/heads/casper/q1214-c70-sas' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

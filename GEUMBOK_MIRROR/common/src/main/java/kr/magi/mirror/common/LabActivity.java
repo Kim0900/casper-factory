@@ -41,7 +41,7 @@ public abstract class LabActivity extends Activity {
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(12, 8, 12, 8);
-        status = text("합성 시험용 · 기기 확인 코드를 먼저 교환하세요");
+        status = text("합성 시험용 · 연결 후 두 화면의 6자리 숫자를 비교하세요");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
@@ -59,8 +59,68 @@ public abstract class LabActivity extends Activity {
     }
     protected Button button(String title, Runnable action) {
         Button button = new Button(this); button.setText(title);
-        button.setOnClickListener(view -> action.run()); controls.addView(button); return button;
+        if (action != null) button.setOnClickListener(view -> action.run());
+        controls.addView(button); return button;
     }
+    /** Collapsed "고급: 지문 직접 입력" area; views created with text()/input() can be moved into it. */
+    protected LinearLayout advancedSection() {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setVisibility(View.GONE);
+        Button toggle = button("고급: 지문 직접 입력 ▸", null);
+        toggle.setOnClickListener(view -> {
+            boolean open = section.getVisibility() != View.VISIBLE;
+            section.setVisibility(open ? View.VISIBLE : View.GONE);
+            toggle.setText(open ? "고급: 지문 직접 입력 ▾" : "고급: 지문 직접 입력 ▸");
+        });
+        controls.addView(section);
+        return section;
+    }
+    protected <T extends View> T moveInto(LinearLayout parent, T view) {
+        controls.removeView(view); parent.addView(view); return view;
+    }
+
+    /** Large six-digit SAS with [일치]/[불일치]; hidden until the pairing exchange produces a code. */
+    protected LinearLayout sasPanel;
+    private TextView sasCode, sasHint;
+    private Button sasMatch, sasMismatch;
+    protected LinearLayout buildSasPanel() {
+        sasPanel = new LinearLayout(this);
+        sasPanel.setOrientation(LinearLayout.VERTICAL);
+        sasPanel.setVisibility(View.GONE);
+        sasHint = new TextView(this); sasHint.setTextSize(16);
+        sasHint.setText("두 화면의 숫자가 같으면 [일치]를 누르세요");
+        sasCode = new TextView(this); sasCode.setTextSize(56); sasCode.setGravity(android.view.Gravity.CENTER);
+        sasCode.setLetterSpacing(0.15f);
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        sasMatch = new Button(this); sasMatch.setText("일치");
+        sasMismatch = new Button(this); sasMismatch.setText("불일치");
+        sasMatch.setOnClickListener(view -> sasPressed(true));
+        sasMismatch.setOnClickListener(view -> sasPressed(false));
+        row.addView(sasMatch, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(sasMismatch, new LinearLayout.LayoutParams(0, -2, 1));
+        sasPanel.addView(sasHint); sasPanel.addView(sasCode); sasPanel.addView(row);
+        return sasPanel;
+    }
+    protected void showSas(String code) {
+        if (sasPanel == null) return;
+        sasCode.setText(code.substring(0, 3) + " " + code.substring(3));
+        sasHint.setText("두 화면의 숫자가 같으면 [일치]를 누르세요 · 120초 안에");
+        sasMatch.setEnabled(true); sasMismatch.setEnabled(true);
+        sasPanel.setVisibility(View.VISIBLE);
+    }
+    protected void hideSas() {
+        if (sasPanel == null) return;
+        sasPanel.setVisibility(View.GONE); sasCode.setText("");
+    }
+    private void sasPressed(boolean match) {
+        sasMatch.setEnabled(false); sasMismatch.setEnabled(false);
+        sasHint.setText(match ? "상대 기기의 [일치]를 기다리는 중" : "불일치 · 세션을 종료합니다");
+        sasDecision(match);
+    }
+    /** Forwarded to the transport's SasExchange; video starts only after both sides confirm. */
+    protected void sasDecision(boolean match) { }
+
     protected void message(String message) { main.post(() -> status.setText(message)); }
 
     protected void prepare(TextView fingerprint, TextView address) {
@@ -70,7 +130,7 @@ public abstract class LabActivity extends Activity {
             identity = new TlsIdentity();
             fingerprint.setText(identity.fingerprint());
             address.setText("Wi-Fi 주소  " + route.address.getHostAddress());
-            message("상대 기기에 위 64자리 확인 코드를 입력하세요");
+            message("연결되면 두 화면의 6자리 숫자가 같은지 확인하세요");
         } catch (Exception exception) { endSession("PREPARE_FAILED"); message("Wi-Fi 또는 기기 확인 준비 실패"); }
     }
 
