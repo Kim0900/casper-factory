@@ -45,7 +45,8 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); createControls("receiver");
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        controls.removeView(status); root.addView(status); root.addView(buildSasPanel());
+        controls.removeView(status); root.addView(status);
+        controls.removeView(stageLine); root.addView(stageLine); root.addView(buildSasPanel());
         FrameLayout display=new FrameLayout(this); display.setBackgroundColor(Color.BLACK);
         video=new TextureView(this); video.setSurfaceTextureListener(this);
         display.addView(video,new FrameLayout.LayoutParams(-1,-1));
@@ -92,7 +93,7 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
                             @Override public void ended() {main.post(()->{if(current==generation) endSession("STREAM_ENDED");});}
                         });
                 watchRoute(); client.start(); settings.setVisibility(View.GONE); message("합성 영상 연결 중");
-            } catch(Exception exception) {endSession("START_FAILED");message("기기 확인 코드와 같은 Wi-Fi 주소를 확인하세요");}
+            } catch(Exception exception) {traceStartFailed(exception);endSession("START_FAILED");message("기기 확인 코드와 같은 Wi-Fi 주소를 확인하세요 · "+diagnostics.trace.line());}
         });
         slider("확대 중심 가로",50,value->{centerX=value/100f;transform();});
         slider("확대 중심 세로",50,value->{centerY=value/100f;transform();});
@@ -131,9 +132,9 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
     @Override protected void onStart() {super.onStart();main.post(freshnessCheck);}
     @Override protected void onStop() {main.removeCallbacks(freshnessCheck);super.onStop();}
     @Override protected void endSession(String reason) {
-        generation++; diagnostics.event(reason); hideSas();
+        traceEnd(reason); generation++; diagnostics.event(reason); hideSas();
         if(client!=null) {client.close();client=null;}
-        hideVideo(); releaseIdentity(); message("시험 종료 · 기기 확인을 다시 준비하세요");
+        hideVideo(); releaseIdentity(); message(endedMessage("기기 확인을 다시 준비하세요"));
     }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture,int width,int height) {surface=new Surface(texture);transform();}
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int width,int height) {diagnostics.resizes++;transform();}
@@ -142,7 +143,8 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
     }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
         long timestamp=texture.getTimestamp();
-        if(client!=null && presentationGate.accept(timestamp)) {
+        if(client!=null && !presentationGate.accept(timestamp)) diagnostics.flow.droppedStale(SystemClock.elapsedRealtime());
+        else if(client!=null) {
             lastPresented=SystemClock.elapsedRealtime();diagnostics.frames++;cover.setVisibility(View.GONE);
         }
     }

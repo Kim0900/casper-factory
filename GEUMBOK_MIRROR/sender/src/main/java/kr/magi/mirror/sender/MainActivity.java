@@ -55,7 +55,7 @@ public final class MainActivity extends LabActivity {
                         },()->main.post(()->{if(current==generation) endSession("SOURCE_OR_NETWORK_ENDED");}));
                 preview.bitmap=server.map(); watchRoute(); server.start();
                 message(manual.isEmpty()?"태블릿 연결 대기 · 연결되면 6자리 숫자를 비교합니다":"태블릿 연결 대기 · 합성 지도만 전송합니다");
-            } catch(Exception exception) { endSession("START_FAILED"); message("기기 확인 코드와 Wi-Fi를 확인하세요"); }
+            } catch(Exception exception) { traceStartFailed(exception); endSession("START_FAILED"); message("기기 확인 코드와 Wi-Fi를 확인하세요 · "+diagnostics.trace.line()); }
         });
         button("비트레이트 절반으로 낮추기",()->{ if(server!=null) server.lowerBitrate(); });
         button("시험 중지",()->endSession("STOPPED"));
@@ -68,12 +68,12 @@ public final class MainActivity extends LabActivity {
         if(server!=null) status.setText("합성 시험 중 · 생성 프레임 "+diagnostics.frames+" · 인증 연결 "+diagnostics.connections);
     }
     @Override protected void endSession(String reason) {
-        generation++; diagnostics.event(reason); hideSas();
+        traceEnd(reason); generation++; diagnostics.event(reason); hideSas();
         if(server!=null) {server.close(); server=null;}
         releaseIdentity();
         if(peer!=null) peer.setText("");
         if(preview!=null) {preview.bitmap=null; preview.invalidate();}
-        message("시험 종료 · 다시 시작하려면 기기 확인을 준비하세요");
+        message(endedMessage("다시 시작하려면 기기 확인을 준비하세요"));
     }
     private final class Preview extends View {
         Bitmap bitmap; long frame;

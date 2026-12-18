@@ -22,6 +22,8 @@ public abstract class LabActivity extends Activity {
     protected Diagnostics diagnostics = new Diagnostics();
     protected LinearLayout controls;
     protected TextView status;
+    /** Q-1217-C72 [3]: one line with the current stage or the preserved first failure. */
+    protected TextView stageLine;
     protected String role;
     protected TlsIdentity identity;
     protected WifiRoute route;
@@ -32,6 +34,7 @@ public abstract class LabActivity extends Activity {
             if (getSystemService(KeyguardManager.class).isDeviceLocked()) endSession("LOCKED");
             if (diagnostics.sample(LabActivity.this)) endSession("THERMAL_SEVERE");
             onTick();
+            if (stageLine != null) stageLine.setText(diagnostics.trace.line());
             main.postDelayed(this, 250);
         }
     };
@@ -42,6 +45,7 @@ public abstract class LabActivity extends Activity {
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(12, 8, 12, 8);
         status = text("합성 시험용 · 연결 후 두 화면의 6자리 숫자를 비교하세요");
+        stageLine = text(diagnostics.trace.line());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
@@ -125,14 +129,36 @@ public abstract class LabActivity extends Activity {
 
     protected void prepare(TextView fingerprint, TextView address) {
         endSession("PREPARE");
+        SessionTrace trace = diagnostics.trace;
+        trace.begin();
+        trace.enter(SessionTrace.Stage.PREPARE);
         try {
-            route = WifiRoute.select(this);
+            try { route = WifiRoute.select(this); }
+            catch (java.io.IOException exception) { trace.fail(SessionTrace.Stage.PREPARE, SessionTrace.Reason.NETWORK); throw exception; }
             identity = new TlsIdentity();
             fingerprint.setText(identity.fingerprint());
             address.setText("Wi-Fi 주소  " + route.address.getHostAddress());
+            trace.ok(SessionTrace.Stage.PREPARE);
             message("연결되면 두 화면의 6자리 숫자가 같은지 확인하세요");
-        } catch (Exception exception) { endSession("PREPARE_FAILED"); message("Wi-Fi 또는 기기 확인 준비 실패"); }
+        } catch (Exception exception) {
+            if (trace.current() != null) trace.fail(null, SessionTrace.classify(SessionTrace.Stage.PREPARE, exception));
+            endSession("PREPARE_FAILED"); message("Wi-Fi 또는 기기 확인 준비 실패 · " + trace.line());
+        }
     }
+
+    /** Called first by every endSession(): closes the stage trace without overwriting an earlier failure. */
+    protected final void traceEnd(String reason) {
+        if (!"PREPARE".equals(reason) || diagnostics.trace.active()) diagnostics.trace.end(SessionTrace.endReason(reason));
+    }
+    /** Start button failure: recorded as a PREPARE-stage failure (a new trace session if none is active). */
+    protected final void traceStartFailed(Exception exception) {
+        SessionTrace trace = diagnostics.trace;
+        if (!trace.active()) trace.begin();
+        SessionTrace.Reason reason = identity == null || route == null ? SessionTrace.Reason.NOT_PREPARED
+                : !route.valid() ? SessionTrace.Reason.NETWORK : SessionTrace.classify(SessionTrace.Stage.PREPARE, exception);
+        trace.fail(SessionTrace.Stage.PREPARE, reason);
+    }
+    protected final String endedMessage(String tail) { return "시험 종료 · " + diagnostics.trace.line() + " · " + tail; }
 
     protected void watchRoute() {
         WifiRoute selected=route;
@@ -153,7 +179,13 @@ public abstract class LabActivity extends Activity {
     }
     @Override protected void onStart() { super.onStart(); visible = true; main.post(monitor); }
     @Override protected void onStop() {
-        visible = false; main.removeCallbacks(monitor); endSession("NOT_VISIBLE"); super.onStop();
+        visible = false; main.removeCallbacks(monitor);
+        // Q-1217-C72 [4]: no foreground service exists, so onStop always ends the session. Record why the screen went away.
+        android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+        String context = isChangingConfigurations() ? "config_change" : isFinishing() ? "finishing"
+                : (power != null && !power.isInteractive()) ? "screen_off" : "background";
+        diagnostics.event("NOT_VISIBLE_CONTEXT," + context);
+        endSession("NOT_VISIBLE"); super.onStop();
     }
     protected void onTick() { }
     protected final void releaseIdentity() {
