@@ -46,6 +46,7 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
         super.onCreate(state); createControls("receiver");
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         controls.removeView(status); root.addView(status);
+        controls.removeView(stageLine); root.addView(stageLine); root.addView(buildSasPanel());
         FrameLayout display=new FrameLayout(this); display.setBackgroundColor(Color.BLACK);
         video=new TextureView(this); video.setSurfaceTextureListener(this);
         display.addView(video,new FrameLayout.LayoutParams(-1,-1));
@@ -63,18 +64,24 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
             }
         });
         root.addView(modes);
-        TextView address=text("Wi-Fi 연결 후 준비하세요"); TextView fingerprint=text(""); fingerprint.setTextIsSelectable(true);
+        TextView address=text("Wi-Fi 연결 후 준비하세요");
         EditText host=input("휴대폰의 Wi-Fi 주소");
-        EditText peer=input("휴대폰의 64자리 기기 확인 코드");
+        LinearLayout advanced=advancedSection();
+        moveInto(advanced,text("이 기기의 64자리 지문 (양쪽 모두 직접 입력할 때만)"));
+        TextView fingerprint=moveInto(advanced,text("")); fingerprint.setTextIsSelectable(true);
+        EditText peer=moveInto(advanced,input("휴대폰의 64자리 기기 확인 코드 (비우면 6자리 숫자 비교)"));
         button("기기 확인 준비",()->prepare(fingerprint,address));
         ScrollView settings=new ScrollView(this); settings.addView(controls);
         button("합성 시험 연결",()->{
             if(client!=null) return;
             try {
                 if(identity==null||route==null||surface==null||!route.valid()) throw new IllegalStateException();
-                TlsIdentity.decodePin(peer.getText().toString());
+                String manual=peer.getText().toString().trim();
+                if(!manual.isEmpty()) TlsIdentity.decodePin(manual);
                 long current=++generation;
-                client=new StreamClient(route,identity,peer.getText().toString(),route.peer(host.getText().toString()),surface,diagnostics,
+                client=new StreamClient(route,identity,manual.isEmpty()?null:manual,
+                        code->main.post(()->{if(current==generation && client!=null) {showSas(code);message("두 화면의 6자리 숫자를 비교하세요");}}),
+                        route.peer(host.getText().toString()),surface,diagnostics,
                         new StreamClient.Listener() {
                             @Override public void configured(int width,int height) {
                                 main.post(()->{if(current==generation) {sourceWidth=width;sourceHeight=height;transform();}});
@@ -86,7 +93,7 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
                             @Override public void ended() {main.post(()->{if(current==generation) endSession("STREAM_ENDED");});}
                         });
                 watchRoute(); client.start(); settings.setVisibility(View.GONE); message("합성 영상 연결 중");
-            } catch(Exception exception) {endSession("START_FAILED");message("기기 확인 코드와 같은 Wi-Fi 주소를 확인하세요");}
+            } catch(Exception exception) {traceStartFailed(exception);endSession("START_FAILED");message("기기 확인 코드와 같은 Wi-Fi 주소를 확인하세요 · "+diagnostics.trace.line());}
         });
         slider("확대 중심 가로",50,value->{centerX=value/100f;transform();});
         slider("확대 중심 세로",50,value->{centerY=value/100f;transform();});
@@ -116,6 +123,7 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
         matrix.postTranslate(geometry.translateX,geometry.translateY); video.setTransform(matrix);
     }
     private void hideVideo() {lastPresented=0;presentationGate.clear();if(cover!=null)cover.setVisibility(View.VISIBLE);}
+    @Override protected void sasDecision(boolean match) { if(client!=null) client.sasDecision(match); }
     @Override protected void onTick() {
         if(client!=null) {
             status.setText("합성 수신 · 표시 프레임 "+diagnostics.frames+" · 인증 연결 "+diagnostics.connections);
@@ -124,9 +132,9 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
     @Override protected void onStart() {super.onStart();main.post(freshnessCheck);}
     @Override protected void onStop() {main.removeCallbacks(freshnessCheck);super.onStop();}
     @Override protected void endSession(String reason) {
-        generation++; diagnostics.event(reason);
+        traceEnd(reason); generation++; diagnostics.event(reason); hideSas();
         if(client!=null) {client.close();client=null;}
-        hideVideo(); releaseIdentity(); message("시험 종료 · 기기 확인을 다시 준비하세요");
+        hideVideo(); releaseIdentity(); message(endedMessage("기기 확인을 다시 준비하세요"));
     }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture,int width,int height) {surface=new Surface(texture);transform();}
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int width,int height) {diagnostics.resizes++;transform();}
@@ -135,7 +143,8 @@ public final class MainActivity extends LabActivity implements TextureView.Surfa
     }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
         long timestamp=texture.getTimestamp();
-        if(client!=null && presentationGate.accept(timestamp)) {
+        if(client!=null && !presentationGate.accept(timestamp)) diagnostics.flow.droppedStale(SystemClock.elapsedRealtime());
+        else if(client!=null) {
             lastPresented=SystemClock.elapsedRealtime();diagnostics.frames++;cover.setVisibility(View.GONE);
         }
     }

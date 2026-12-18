@@ -4,7 +4,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 
-/** Framing is inside authenticated TLS. No receiver-to-sender application messages exist. */
+/** Framing is inside authenticated TLS. In SAS mode it follows the SasPairing exchange; afterwards no receiver-to-sender application messages exist. */
 public final class Wire {
     public static final int MAGIC = 0x47424d31;
     public static final int CONFIG = 1, FRAME = 2, MAX_PACKET = 512 * 1024;

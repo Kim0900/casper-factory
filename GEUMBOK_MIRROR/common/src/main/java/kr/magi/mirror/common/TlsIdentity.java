@@ -49,24 +49,45 @@ public final class TlsIdentity implements AutoCloseable {
     }
 
     public synchronized String fingerprint() throws Exception {
+        return hex(fingerprintBytes());
+    }
+
+    /** SHA-256 of this session's public key (SPKI), the value peers pin and the SAS binds. */
+    public synchronized byte[] fingerprintBytes() throws Exception {
         requireOpen();
-        byte[] bytes = MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded());
+        return MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded());
+    }
+
+    public static String hex(byte[] bytes) {
         StringBuilder result = new StringBuilder();
         for (byte value : bytes) result.append(String.format(java.util.Locale.ROOT, "%02X", value & 255));
         return result.toString();
     }
 
+    /**
+     * First-connection context for SAS pairing: accepts exactly one valid self-signed peer certificate and
+     * records its SPKI SHA-256 as a provisional (not yet trusted) pin. Video is gated on the SAS check.
+     */
+    public synchronized SSLContext provisionalContext(PeerCapture capture) throws Exception {
+        requireOpen();
+        return build(new PinnedTrust(null, capture));
+    }
+
     public synchronized SSLContext context(String peerFingerprint) throws Exception {
         requireOpen();
         byte[] pin = decodePin(peerFingerprint);
+        try { return build(new PinnedTrust(pin, null)); }
+        finally { Arrays.fill(pin, (byte) 0); }
+    }
+
+    private SSLContext build(TrustManager trust) throws Exception {
         KeyStore keys = KeyStore.getInstance(KeyStore.getDefaultType());
         keys.load(null);
         keys.setKeyEntry("session", pair.getPrivate(), new char[0], new java.security.cert.Certificate[]{certificate});
         KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         managers.init(keys, new char[0]);
         SSLContext context = SSLContext.getInstance("TLSv1.2");
-        context.init(managers.getKeyManagers(), new TrustManager[]{new PinnedTrust(pin)}, new SecureRandom());
-        Arrays.fill(pin, (byte) 0);
+        context.init(managers.getKeyManagers(), new TrustManager[]{trust}, new SecureRandom());
         return context;
     }
 
@@ -86,16 +107,28 @@ public final class TlsIdentity implements AutoCloseable {
         return pin;
     }
 
+    /** Holds the provisional peer pin captured during the first handshake of a SAS session. */
+    public static final class PeerCapture {
+        private byte[] fingerprint;
+        synchronized boolean offer(byte[] actual) {
+            if (fingerprint == null) { fingerprint = actual.clone(); return true; }
+            return MessageDigest.isEqual(fingerprint, actual);
+        }
+        public synchronized byte[] fingerprint() { return fingerprint == null ? null : fingerprint.clone(); }
+        public synchronized void clear() { if (fingerprint != null) Arrays.fill(fingerprint, (byte) 0); fingerprint = null; }
+    }
+
     private static final class PinnedTrust implements X509TrustManager {
         private final byte[] pin;
-        PinnedTrust(byte[] pin) { this.pin = pin.clone(); }
+        private final PeerCapture capture;
+        PinnedTrust(byte[] pin, PeerCapture capture) { this.pin = pin == null ? null : pin.clone(); this.capture = capture; }
         private boolean matchesPin(X509Certificate[] chain) throws CertificateException {
             try {
                 if (chain == null || chain.length != 1) throw new CertificateException("Unexpected certificate chain");
                 chain[0].checkValidity();
                 chain[0].verify(chain[0].getPublicKey());
                 byte[] actual = MessageDigest.getInstance("SHA-256").digest(chain[0].getPublicKey().getEncoded());
-                return MessageDigest.isEqual(pin, actual);
+                return pin != null ? MessageDigest.isEqual(pin, actual) : capture.offer(actual);
             } catch (CertificateException exception) { throw exception; }
             catch (Exception exception) { throw new CertificateException("Peer verification failed", exception); }
         }
