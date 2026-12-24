@@ -1,0 +1,56 @@
+name: Build and test KimSiljangWatch
+# Q-1222-C76: unsigned build + unit tests + lint only. No secrets, no signing,
+# no publication. Installation requires face-to-face MAGI review and approval.
+on:
+  push:
+    branches: [ main, 'casper/q1222-c76-*' ]
+    paths:
+      - 'KimSiljangWatch/**'
+      - '.github/workflows/build-kimsiljang-watch.yml'
+  pull_request:
+    paths:
+      - 'KimSiljangWatch/**'
+      - '.github/workflows/build-kimsiljang-watch.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Install Android API 36
+        shell: bash
+        run: |
+          SDKM="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Permission guard (no INTERNET / listener / usage / accessibility)
+        shell: bash
+        run: |
+          M=KimSiljangWatch/app/src/main/AndroidManifest.xml
+          ! grep -E 'android.permission.(INTERNET|BIND_NOTIFICATION_LISTENER_SERVICE|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE|KILL_BACKGROUND_PROCESSES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|SYSTEM_ALERT_WINDOW|QUERY_ALL_PACKAGES)' "$M"
+      - name: Unit tests, lint and unsigned assembly
+        working-directory: KimSiljangWatch
+        run: gradle :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease --no-daemon --stacktrace --continue
+      - name: APK hash
+        run: sha256sum KimSiljangWatch/app/build/outputs/apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: KimSiljangWatch-v0.1.0-unsigned-and-test-evidence
+          path: |
+            KimSiljangWatch/app/build/outputs/apk/release/*.apk
+            KimSiljangWatch/app/build/reports/tests/
+            KimSiljangWatch/app/build/test-results/
+            KimSiljangWatch/app/build/reports/lint-results*
+            KimSiljangWatch/app/build/intermediates/merged_manifests/release/
+          if-no-files-found: error

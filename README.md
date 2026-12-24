@@ -11,6 +11,9 @@ Android GNSS 위치 정확도 진단 앱. 카카오T 기사앱과 직접 상호�
 않고, Android 표준 위치 API만으로 GNSS 상태를 기록합니다.
 상세: [`GNSSKeeper/README.md`](./GNSSKeeper/README.md)
 
+### KimSiljangWatch
+김실장 메신저봇 독립 감시 앱(로컬 알림만, 자동 복구 없음). 상세: [`KimSiljangWatch/README.md`](./KimSiljangWatch/README.md)
+
 ## 새 앱 추가하는 법 (캐스퍼용 메모)
 1. 저장소 루트에 새 폴더(`앱이름/`) 생성, 그 안에 프로젝트 전체 배치
 2. `.github/workflows/build-<앱이름>.yml` 신설, `paths` 필터를 그
