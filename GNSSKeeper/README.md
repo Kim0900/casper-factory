@@ -1,9 +1,18 @@
+# v0.4.0 레이더 화면 + 세션 용량 100 MB (대표 지시 12/27, #237 재개, 미배포 후보)
+
+- **화면:** 현황(레이더)·기기 상태(기존 6개 카드)·자세히 탭. 위성은 `GnssStatus`의 실제 방위·고도로 표시하며 위=북쪽입니다(휴대폰 방향 아님). 사용 위성 수는 위성계+번호로 합친 고유 위성 수이고, CSV의 신호 항목 수와 다릅니다. ACTIVE에서만 표시합니다.
+- **회전 애니메이션**은 장식이며 화면이 보이고 기록 중일 때만 돕니다. 절전 모드·시스템 애니메이션 끔에서는 멈춥니다.
+- **로그 상한:** 세션당 20 → 100 MB. 종료 예약 64 KB와 도달 시 동작은 v0.3과 같습니다. 오래된 세션을 자동으로 지우지 않습니다.
+- **중지**는 1초 길게 누르기입니다(알림의 중지 버튼은 그대로).
+- **변경하지 않은 것:** 위치·GNSS 요청 값(`RequestSpec`), 권한, 자동 복구 규칙, CSV 형식. 수신 품질·카카오콜 수신율 개선 효과는 없습니다.
+- 지도 윤곽: Natural Earth(퍼블릭 도메인), world-atlas 2.0.2 land-110m을 단순화.
+
 # v0.3.0 관측 강화 + 자동 복구 (Q-1128-G1I, 미배포 후보)
 
 - **자동 복구(§18):** 실행 중에는 `START_STICKY`. OS가 프로세스를 종료한 뒤 시스템이 서비스를 재생성하면(intent=null) 저장된 `run_intent`·`last_mode`로 새 세션을 시작합니다. 앱 정지 버튼·작업 관리자 중지·강제 중지(`REASON_USER_REQUESTED`)는 재시작하지 않고 공백에서 뺍니다. 복원 순서: 중단(halted) 확인 → run_intent → 직전 종료 사유 → 같은 부팅 10분 창 3회/시작 실패 연속 2회 → 시도 기록 commit(실패 시 재시작 안 함) → 시작. 중단은 앱에서 직접 시작할 때만 해제됩니다. 삼성 등 OEM이 재생성을 해 준다는 보장은 없습니다.
 - **새 권한 없음:** `ACCESS_BACKGROUND_LOCATION`·`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`를 추가하지 않습니다(`check_security.py`가 거부). 배터리 최적화는 설정 목록 화면 이동만 안내합니다. 재시작이 막히면 "눌러서 다시 켜기" 알림으로 앱을 열어 전경에서 시작합니다.
 - **기록(schema 3):** events.csv에 `PREV_EXIT`·`USER_STOP_EXTERNAL`·`SERVICE_STARTED`·`FGS_STARTED`·`LOCATION_REGISTERED`·`FIRST_FIX`·`AUTO_RESTART`·`RECOVERY_GAP`·`RESTART_BLOCKED`·`RESTART_HALTED`·`LOG_CAP` 등 추가(열 변경 없음). 공백의 "켜짐"은 첫 유효 fix 시각입니다. `gnss_measurements.csv` 끝에 `adr_valid_count,multipath_detected_count,clock_interval_ms` 추가, ACTIVE에 `gnss_constellation.csv`(위성계×대역 5초 요약) 추가, 세션 시작 시 `GNSS_HW`·`GNSS_CAPABILITIES`·`FULL_TRACKING_REQUESTED`(요청값) 기록.
-- **로그 상한:** 세션 폴더당 20 MB 하드 상한(메타데이터 포함, 종료 이벤트 예약 64 KB). 도달 시 요약 기록만 멈추고 `LOG_CAP` 기록, 위치 서비스는 계속합니다.
+- **로그 상한(v0.4.0에서 100 MB로 변경):** 세션 폴더당 20 MB 하드 상한(메타데이터 포함, 종료 이벤트 예약 64 KB). 도달 시 요약 기록만 멈추고 `LOG_CAP` 기록, 위치 서비스는 계속합니다.
 - **요청 불변:** 위치·GNSS 요청 파라미터는 v0.2.8과 같으며 `RequestSpec` 한 곳에서만 만들어 수동 시작·자동 재시작이 동일합니다(단위시험 고정). 요청 불변이 전력 불변을 뜻하지는 않습니다(가동 시간 증가).
 - 설계: jarvis-bot `docs/GNSS_KEEPER_ADVANCED_OPTIMIZATION_FEASIBILITY_REPORT_v1.3.md` §3·§18. 실기기 검증(§18-8)과 카산드라 확인·대표 승인 전 설치·배포하지 않습니다.
 
