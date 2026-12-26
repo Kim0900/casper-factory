@@ -126,7 +126,7 @@ final class RadarView extends View {
         double lon0 = Globe.KOREA - turn;
         globe.land(land(getResources()), lon0, cx, cy, g, landPath); globe.grid(lon0, cx, cy, g, gridPath);
         c.save(); c.clipPath(globeClip);
-        p.setStyle(Paint.Style.FILL); p.setColor(Skin.alpha(col, 58)); c.drawPath(landPath, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(Skin.alpha(col, 58)); c.drawCircle(cx, cy, g, p); c.drawPath(landPath, p); // 바다 한 겹 + 땅
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(d); p.setColor(Skin.alpha(col, 120)); c.drawPath(landPath, p);
         p.setStrokeWidth(.7f * d); p.setColor(Skin.alpha(col, 44)); c.drawPath(gridPath, p);
         // 가운데 글자가 읽히도록 어둡게
