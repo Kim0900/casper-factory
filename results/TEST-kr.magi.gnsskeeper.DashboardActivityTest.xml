@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.DashboardActivityTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:08.499Z" hostname="runnervmee2he" time="14.539">
+  <properties/>
+  <testcase name="thermalOsStatusDrivesColorWhileBatteryTemperatureIsSeparate[31]" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="3.152"/>
+  <testcase name="serviceGreenDoesNotMakePassiveNoFixGreenOrCreateLocationRequests[31]" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.15"/>
+  <testcase name="cachedMeasurementIsNotFreshBecauseItWasRecentlyDelivered[31]" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.125"/>
+  <testcase name="allCardsHaveTextAndNetworkIsNotRepresentedAsKakaoServerHealth[31]" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.109"/>
+  <testcase name="thermalOsStatusDrivesColorWhileBatteryTemperatureIsSeparate" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="4.058"/>
+  <testcase name="serviceGreenDoesNotMakePassiveNoFixGreenOrCreateLocationRequests" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.133"/>
+  <testcase name="cachedMeasurementIsNotFreshBecauseItWasRecentlyDelivered" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.118"/>
+  <testcase name="allCardsHaveTextAndNetworkIsNotRepresentedAsKakaoServerHealth" classname="kr.magi.gnsskeeper.DashboardActivityTest" time="0.111"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

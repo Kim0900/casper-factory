@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.RecoveryV03Test" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:25.456Z" hostname="runnervmee2he" time="0.053">
+  <properties/>
+  <testcase name="cappedLoggerStopsSummaryWritesRecordsLogCapAndStillCloses" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.015"/>
+  <testcase name="exitMatchesPreviousPidAndTimeAndIsCountedOnce" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="failedRenameRemovesTmpAndStaysUnderCap" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="clockCorrectionIsNotReboot" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="manualStartClearsFlagOnlyAfterItsOwnCommitLands" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.002"/>
+  <testcase name="seenListIsBounded" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="schemaThreeAppendsColumnsOnlyAtTheEnd" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.002"/>
+  <testcase name="stateEncodingRoundTrips" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="actualDirectoryBytesStayUnderCapEvenWhileTmpCoexists" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.018"/>
+  <testcase name="exitKindsAreDistinguished" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="sameBootUsesMonotonicAndTrimsHeartbeatLagWithExitTime" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="requestParametersAreUnchangedFromV028" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="haltedIsCheckedBeforeEverythingAndOnlyManualStartClearsIt" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="commitFailureFailsClosed" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="windowUsesSameBootMonotonicTimeOnly" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="rebootIsWallClockAndEstimated" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="stopFlagSurvivesNewInstanceAndPrefsRetryOnce" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.003"/>
+  <testcase name="nullIntentWithRunIntentFalseNeverStarts" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="metadataRewriteBudgetsPeakOfOldPlusNewCopy" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="recoveryGapDetailFormat" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="taskManagerOrForceStopClearsRunIntentAndIsNotRestored" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="restartPathAndManualPathProduceIdenticalRequests" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="threeRestartsInTenMinutesSameBootHaltsTheFourth" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="userStopInAppDisablesRestart" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="constellationSummaryIsAtMostEveryFiveSeconds" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="stopCommitFailureThenProcessDeathIsNotRestoredBecauseOfDurableFlag" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="attemptIsPersistedBeforeWorkSoCrashBeforeSessionCountsAsFailure" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <testcase name="haltStillCheckedBeforeStopFlag" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.001"/>
+  <testcase name="budgetStopsSummaryAtCapMinusReserveAndNeverExceedsHardCap" classname="kr.magi.gnsskeeper.RecoveryV03Test" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

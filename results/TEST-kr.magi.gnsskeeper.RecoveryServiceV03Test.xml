@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.RecoveryServiceV03Test" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:25.209Z" hostname="runnervmee2he" time="0.243">
+  <properties/>
+  <testcase name="stickyRecreationWithRunIntentFalseDoesNotStart[31]" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.079"/>
+  <testcase name="recoveryStateSurvivesStoreRoundTrip[31]" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.016"/>
+  <testcase name="pureConstantsMatchAndroidFramework[31]" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.012"/>
+  <testcase name="stickyRecreationWhileHaltedDoesNotStartEvenWithRunIntent[31]" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.013"/>
+  <testcase name="stickyRecreationWithRunIntentFalseDoesNotStart" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.063"/>
+  <testcase name="recoveryStateSurvivesStoreRoundTrip" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.015"/>
+  <testcase name="pureConstantsMatchAndroidFramework" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.019"/>
+  <testcase name="stickyRecreationWhileHaltedDoesNotStartEvenWithRunIntent" classname="kr.magi.gnsskeeper.RecoveryServiceV03Test" time="0.014"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

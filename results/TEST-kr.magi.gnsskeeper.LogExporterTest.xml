@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.LogExporterTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:25.138Z" hostname="runnervmee2he" time="0.065">
+  <properties/>
+  <testcase name="linkedSessionOutsideRootIsNeverDiscovered" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="destinationCorruptionNeverReportsSuccess" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.024"/>
+  <testcase name="cancelledSaveNeverOpensDestination" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.005"/>
+  <testcase name="absentRootsAndEmptyOrUnknownDirectoriesAreNotFalseSessions" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.001"/>
+  <testcase name="linkedRootSubstitutionAfterSelectionIsRejected" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="destinationRoundTripIsByteIdentical" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="duplicateSelectionFailsWithoutPartialZip" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="providerCloseCommitFailurePropagates" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="bothStorageRootsAndLegacySessionsAreDiscoverable" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.001"/>
+  <testcase name="onlySelectedSessionsAndKnownLogFilesAreExported" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="zipPreservesSourceBytesAndHashesAndIncompleteState" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.005"/>
+  <testcase name="outputWriteFailurePropagates" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.003"/>
+  <testcase name="cancellationDuringPreparationLeavesNoZipAndKeepsSources" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="removedSourceFailsAndCleansPartialZip" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.001"/>
+  <testcase name="linkedLogFileIsRejected" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.0"/>
+  <testcase name="tamperedPreparedArchiveRejectedBeforeOpeningDestination" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <testcase name="cancellationDuringCopyIsNotSuccess" classname="kr.magi.gnsskeeper.LogExporterTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

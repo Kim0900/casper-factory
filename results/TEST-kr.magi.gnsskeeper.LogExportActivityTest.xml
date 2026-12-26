@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.LogExportActivityTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:23.052Z" hostname="runnervmee2he" time="2.083">
+  <properties/>
+  <testcase name="selectedDocumentIsSavedAndReadBackBeforeSuccess[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.438"/>
+  <testcase name="activeRecordingBlocksExportWithoutStoppingIt[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.073"/>
+  <testcase name="pickerRequestsSingleZipWithoutBroadStorageGrant[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.095"/>
+  <testcase name="destinationOpenFailureIsVisibleAndDoesNotDeleteOriginal[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.116"/>
+  <testcase name="cancellingPickerKeepsOriginalAndAllowsRetry[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.123"/>
+  <testcase name="recreationWhilePickerOpenDoesNotLaunchSecondPicker[31]" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.178"/>
+  <testcase name="selectedDocumentIsSavedAndReadBackBeforeSuccess" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.443"/>
+  <testcase name="activeRecordingBlocksExportWithoutStoppingIt" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.091"/>
+  <testcase name="pickerRequestsSingleZipWithoutBroadStorageGrant" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.112"/>
+  <testcase name="destinationOpenFailureIsVisibleAndDoesNotDeleteOriginal" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.111"/>
+  <testcase name="cancellingPickerKeepsOriginalAndAllowsRetry" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.119"/>
+  <testcase name="recreationWhilePickerOpenDoesNotLaunchSecondPicker" classname="kr.magi.gnsskeeper.LogExportActivityTest" time="0.173"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

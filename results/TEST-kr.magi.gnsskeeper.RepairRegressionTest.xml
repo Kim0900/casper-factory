@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.RepairRegressionTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:25.512Z" hostname="runnervmee2he" time="7.359">
+  <properties/>
+  <testcase name="partialInitializationClosesEveryOpenedWriter" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <testcase name="lateDuplicateMockAndMissingIntervalsAreExplicit" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <testcase name="controlSubmissionNeverWaitsFor250ms1sOr6sIo" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="7.253"/>
+  <testcase name="staleDataAndFutureTimestampsAreNotFresh" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.0"/>
+  <testcase name="primarySchemaIsIdenticalAndDirectGpsCannotPolluteIt" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.002"/>
+  <testcase name="rapidSessionsAreExclusiveWithOneHeader" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.089"/>
+  <testcase name="closeFailureIsReportedAndOtherWritersStillClose" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <testcase name="staleEpochCallbackCannotEnterNewSession" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.002"/>
+  <testcase name="retireIsNonBlockingAndCleanupRunsAfterInFlightWrite" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.002"/>
+  <testcase name="boundedBacklogReturnsExplicitFailure" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <testcase name="writingClosedSessionFailsInsteadOfReportingSuccess" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <testcase name="headerFailureAlsoClosesFailingWriter" classname="kr.magi.gnsskeeper.RepairRegressionTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

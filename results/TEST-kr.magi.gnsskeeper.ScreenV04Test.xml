@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="kr.magi.gnsskeeper.ScreenV04Test" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-26T20:25:32.877Z" hostname="runnervmee2he" time="34.447">
+  <properties/>
+  <testcase name="historyIsSafeWhileRecordingAndDrawingOverlap" classname="kr.magi.gnsskeeper.ScreenV04Test" time="2.758"/>
+  <testcase name="satellitesWithTwoBandsCountOnce" classname="kr.magi.gnsskeeper.ScreenV04Test" time="0.02"/>
+  <testcase name="globeMatchesTheMapAtEveryAngle" classname="kr.magi.gnsskeeper.ScreenV04Test" time="9.885"/>
+  <testcase name="modelStates" classname="kr.magi.gnsskeeper.ScreenV04Test" time="0.013"/>
+  <testcase name="deviceTabWithRealActivity" classname="kr.magi.gnsskeeper.ScreenV04Test" time="0.687"/>
+  <testcase name="historyKeepsFiveMinutesAndDropsInvalid" classname="kr.magi.gnsskeeper.ScreenV04Test" time="0.01"/>
+  <testcase name="screens" classname="kr.magi.gnsskeeper.ScreenV04Test" time="20.889"/>
+  <testcase name="buttonsStartAndStopTheSameServiceActions" classname="kr.magi.gnsskeeper.ScreenV04Test" time="0.117"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Intent = Intent { act=android.location.MODE_CHANGED (has extras) }; Matching wrappers: []
+]]></system-err>
+</testsuite>
