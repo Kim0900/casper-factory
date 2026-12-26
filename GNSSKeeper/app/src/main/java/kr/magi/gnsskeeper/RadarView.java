@@ -59,9 +59,9 @@ final class RadarView extends View {
 
     @Override protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws);
-        setMeasuredDimension(w, (int) (2 * radius(w) + 46 * d));
+        setMeasuredDimension(w, (int) (2 * radius(w) + 42 * d));
     }
-    private float radius(int w) { return Math.min(w / 2f - 24 * d, 152 * d); }
+    private float radius(int w) { return Math.min(w / 2f - 24 * d, 139 * d); }
     @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); base = null; }
 
     private static synchronized List<float[]> land(Resources r) {
@@ -106,10 +106,20 @@ final class RadarView extends View {
         c.save(); Path globe = new Path(); globe.addCircle(cx, cy, g, Path.Direction.CW); c.clipPath(globe);
         float[] o = new float[3]; Path path = new Path();
         for (float[] a : land(getResources())) {
-            boolean front = false; path.rewind();
+            boolean front = false, back = false; double at = 0; path.rewind();
             for (int i = 0; i < a.length; i += 2) {
                 project(a[i], a[i + 1], cx, cy, g, o); front |= o[2] > 0;
-                if (i == 0) path.moveTo(o[0], o[1]); else path.lineTo(o[0], o[1]);
+                double here = Math.atan2(o[1] - cy, o[0] - cx);
+                if (i == 0) path.moveTo(o[0], o[1]);
+                else {
+                    // 뒷면끼리는 곧은 선이 지구 한가운데를 가로지르므로 가장자리를 따라 잇는다.
+                    if (back && o[2] < 0) {
+                        double turn = Math.IEEEremainder(here - at, 2 * Math.PI); int steps = (int) (Math.abs(turn) / .08);
+                        for (int k = 1; k <= steps; k++) { double q = at + turn * k / (steps + 1); path.lineTo(cx + (float) Math.cos(q) * g, cy + (float) Math.sin(q) * g); }
+                    }
+                    path.lineTo(o[0], o[1]);
+                }
+                back = o[2] < 0; at = here;
             }
             if (!front) continue;
             path.close();
@@ -178,6 +188,7 @@ final class RadarView extends View {
         float angle = fixedAngle >= 0 ? fixedAngle : moving ? SystemClock.uptimeMillis() % TURN_MS * 360f / TURN_MS : -1; // 북쪽 기준 시계방향
         if (angle >= 0) {
             c.save(); Path ring = new Path(); ring.addCircle(cx, cy, R - 2 * d, Path.Direction.CW); c.clipPath(ring);
+            Path core = new Path(); core.addCircle(cx, cy, g + d, Path.Direction.CW); c.clipOutPath(core); // 가운데 숫자를 덮지 않는다
             matrix.setRotate(angle - 90, cx, cy); sweep.setLocalMatrix(matrix);
             p.setStyle(Paint.Style.FILL); p.setShader(sweep); c.drawCircle(cx, cy, R, p); p.setShader(null);
             double t = Math.toRadians(angle); float s = (float) Math.sin(t), k = (float) -Math.cos(t);
@@ -203,14 +214,14 @@ final class RadarView extends View {
             }
         }
         // 가운데 숫자
-        float h = 50 * d, unit = 22 * d, w = SevenSeg.width(m.digits, h), x = cx - (w + unit) / 2, top = cy - 52 * d;
+        float h = 46 * d, unit = 22 * d, w = SevenSeg.width(m.digits, h), x = cx - (w + unit) / 2, top = cy - 49 * d;
         boolean none = m.digits.startsWith("-");
         SevenSeg.draw(c, m.digits, x, top, h, none ? Skin.alpha(col, 130) : col, d);
         text(c, "m", x + w + 13 * d, top + h, 21, none ? Skin.alpha(col, 130) : col, true);
-        text(c, "추정 정확도", cx, cy + 18 * d, 14, Skin.SUB, false);
+        text(c, "추정 정확도", cx, cy + 16 * d, 13.5f, Skin.SUB, false);
         tp.setTypeface(Skin.bold); tp.setTextSize(14.5f * sp);
         float max = g * 1.86f, pw = Math.min(max, tp.measureText(m.pill) + 34 * d);
-        RectF pill = new RectF(cx - pw / 2, cy + 27 * d, cx + pw / 2, cy + 54 * d);
+        RectF pill = new RectF(cx - pw / 2, cy + 24 * d, cx + pw / 2, cy + 50 * d);
         p.setStyle(Paint.Style.FILL); p.setColor(0xCC0A1420); c.drawRoundRect(pill, 9 * d, 9 * d, p); p.setColor(Skin.alpha(col, 40)); c.drawRoundRect(pill, 9 * d, 9 * d, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.1f * d); p.setColor(Skin.alpha(col, 140)); c.drawRoundRect(pill, 9 * d, 9 * d, p);
         p.setStyle(Paint.Style.FILL); p.setColor(col); c.drawCircle(pill.left + 12 * d, pill.centerY(), 3.6f * d, p);
@@ -271,7 +282,7 @@ final class AccuracyChart extends View {
     private int color = 0xFF4FE3E8;
     AccuracyChart(Context c) { super(c); }
     void show(float[][] data, int color) { this.data = data; this.color = color; invalidate(); }
-    @Override protected void onMeasure(int ws, int hs) { setMeasuredDimension(MeasureSpec.getSize(ws), (int) (48 * d)); }
+    @Override protected void onMeasure(int ws, int hs) { setMeasuredDimension(MeasureSpec.getSize(ws), (int) (40 * d)); }
     /** 세로 눈금: 최대값을 10·20·50·100… 으로 올린다. */
     static float scale(float[][] data) {
         float max = 0; for (float[] v : data) max = Math.max(max, v[1]);

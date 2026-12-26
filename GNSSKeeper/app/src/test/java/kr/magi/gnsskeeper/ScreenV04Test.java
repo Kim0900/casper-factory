@@ -94,7 +94,8 @@ public final class ScreenV04Test {
         for (int[] k : n) for (int i = 0; i < k[1] + k[2]; i++) l.add(new SkyView.Sat(k[0], i + 1, r.nextInt(360), 5 + r.nextInt(80), 20 + r.nextInt(25), i < k[1]));
         return l;
     }
-    private void shot(String name, KeeperModel.State s, String message, int tab, float scale) throws Exception {
+    private void shot(String name, KeeperModel.State s, String message, int tab, float scale) throws Exception { shot(name, s, message, tab, scale, 48); }
+    private void shot(String name, KeeperModel.State s, String message, int tab, float scale, float angle) throws Exception {
         Application app = RuntimeEnvironment.getApplication(); android.content.res.Configuration conf = new android.content.res.Configuration(app.getResources().getConfiguration()); conf.fontScale = scale;
         ContextThemeWrapper ctx = new ContextThemeWrapper(app.createConfigurationContext(conf), R.style.Theme_GNSSKeeper);
         String font = System.getenv("KEEPER_PREVIEW_FONT");
@@ -102,19 +103,20 @@ public final class ScreenV04Test {
         KeeperUi ui = new KeeperUi(ctx, new KeeperUi.Actions() {
             public void start(String m) { } public void stop() { } public void export() { } public void appSettings() { } public void batterySettings() { } public void hint(String t) { }
         });
-        ui.setInsets(90, 60); ui.radar.fixedAngle = s.running ? 48 : -1; ui.select(tab);
+        ui.setInsets(90, 60); ui.radar.fixedAngle = s.running ? angle : -1; ui.select(tab);
         float[][] h = new float[280][2]; for (int i = 0; i < 280; i++) { h[i][0] = 280 - i; h[i][1] = (float) (4.4 + 1.3 * Math.sin(i / 17.0) + .5 * Math.sin(i / 5.0)) + (i > 150 && i < 165 ? 5 : 0); }
         ui.render(KeeperModel.of(s, NOW), "0.4.0", message, s.running ? h : new float[0][], false);
         int w = 1233, hh = 2673; ui.root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hh, View.MeasureSpec.EXACTLY)); ui.root.layout(0, 0, w, hh);
         Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888); ui.root.draw(new Canvas(b)); assertTrue(b.getPixel(w / 2, hh / 2) != 0);
         String dir = System.getenv("KEEPER_PREVIEW_DIR");
-        if (dir != null) { new File(dir).mkdirs(); try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); } }
+        if (dir != null) { new File(dir).mkdirs(); try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) { if (name.startsWith("m_")) b = Bitmap.createScaledBitmap(b, 411, 891, true); b.compress(Bitmap.CompressFormat.PNG, 100, o); } }
     }
     @Test public void screens() throws Exception {
         KeeperModel.State a = state("ACTIVE"); a.logUsed = 13_000_000L; a.sky = sky(); a.statusNanos = NOW; shot("1_active", a, "", KeeperUi.LIVE, 1f); shot("6_big_font", a, "", KeeperUi.LIVE, 1.3f);
         KeeperModel.State l = state("ACTIVE"); l.fixNanos = NOW - 42 * S; l.logUsed = 13_000_000L; shot("2_late", l, "", KeeperUi.LIVE, 1f);
         shot("3_stopped", new KeeperModel.State(), "", KeeperUi.LIVE, 1f);
         KeeperModel.State p = state("PASSIVE"); p.provider = "fused"; shot("4_passive", p, "중지하려면 1초 동안 길게 누르세요", KeeperUi.LIVE, 1f);
+        if (System.getenv("KEEPER_PREVIEW_DIR") != null) for (int i = 0; i < 25; i++) shot(String.format("m_%02d", i), a, "", KeeperUi.LIVE, 1f, i * 14.4f); // 한 바퀴 5초
         shot("5_detail", a, "", KeeperUi.DETAIL, 1f);
     }
     @Test public void deviceTabWithRealActivity() throws Exception {

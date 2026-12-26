@@ -65,7 +65,8 @@ final class KeeperModel {
         boolean freshSky = s.running && active && GnssSnapshot.fresh(s.statusNanos, now);
         m.sky = freshSky ? s.sky : Collections.emptyList();
         if (freshSky) {
-            m.satellites = "사용 위성 " + SkyView.used(s.sky) + "개 · 보이는 위성 " + s.sky.size() + "개";
+            int used = SkyView.used(s.sky);
+            m.satellites = "● 사용 위성 " + used + "개   ○ 보이기만 " + (s.sky.size() - used) + "개";
             m.satelliteDetail = SkyView.summary(s.sky);
         } else {
             m.satellites = !s.running ? "" : passive ? "위성 정보는 수신 유지 모드에서만" : "위성 정보 대기 중";

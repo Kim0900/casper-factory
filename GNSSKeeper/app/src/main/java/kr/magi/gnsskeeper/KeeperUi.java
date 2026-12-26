@@ -28,7 +28,7 @@ final class KeeperUi {
     private final Context ctx; private final Actions act; private final float d;
     private final Backdrop bg; private final LinearLayout column, tabs;
     private final ScrollView scroll;
-    private final View dot; private final TextView state, modeText, requestText, notice, satellites, satelliteDetail, legend;
+    private final View dot; private final TextView state, modeText, requestText, notice, satellites, satelliteDetail;
     private final TextView lastFix, provider, elapsed, chartValue, logText, logRemain, logBadge;
     private final View statPanel, chartPanel; private final AccuracyChart chart; private final CapacityBar bar;
     private final ActionButton primary, secondary, export;
@@ -48,7 +48,7 @@ final class KeeperUi {
         scroll = new ScrollView(ctx); scroll.setVerticalScrollBarEnabled(false); scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         column.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
         FrameLayout stack = new FrameLayout(ctx); scroll.addView(stack);
-        for (int i = 0; i < 3; i++) { pages[i] = vertical(); pages[i].setPadding(dp(18), dp(8), dp(18), dp(12)); stack.addView(pages[i], new FrameLayout.LayoutParams(MATCH, WRAP)); }
+        for (int i = 0; i < 3; i++) { pages[i] = vertical(); pages[i].setPadding(dp(18), dp(7), dp(18), dp(9)); stack.addView(pages[i], new FrameLayout.LayoutParams(MATCH, WRAP)); }
 
         // 현황
         LinearLayout live = pages[LIVE];
@@ -57,22 +57,21 @@ final class KeeperUi {
         notice = text("", 14.5f, 0xFFFFC27A, false); notice.setPadding(dp(12), dp(8), dp(12), dp(9)); notice.setVisibility(View.GONE);
         GradientDrawable warn = new GradientDrawable(); warn.setColor(0x33FFA033); warn.setCornerRadius(10 * d); warn.setStroke(px(), 0x88FFA033); notice.setBackground(warn);
         live.addView(notice, lp(6));
-        radar = new RadarView(ctx); live.addView(radar, lp(2));
+        radar = new RadarView(ctx); live.addView(radar, lp(0));
         satellites = text("", 16, Skin.TEXT, true); satellites.setGravity(Gravity.CENTER); live.addView(satellites, lp(0));
         satelliteDetail = text("", 14, Skin.SUB, false); satelliteDetail.setGravity(Gravity.CENTER); live.addView(satelliteDetail, lp(2));
-        legend = text("● 위치 계산에 쓰는 위성   ○ 보이기만 하는 위성", 12.5f, Skin.SUB, false); legend.setGravity(Gravity.CENTER); live.addView(legend, lp(2));
         lastFix = value(); provider = value(); elapsed = value();
-        LinearLayout stats = row(); stats.setBackground(Skin.glass(14 * d, px())); stats.setPadding(dp(6), dp(9), dp(6), dp(10));
+        LinearLayout stats = row(); stats.setBackground(Skin.glass(14 * d, px())); stats.setPadding(dp(6), dp(7), dp(6), dp(8));
         stats.addView(stat("마지막 위치", lastFix), new LinearLayout.LayoutParams(0, WRAP, 1)); stats.addView(stat("위치 출처", provider), new LinearLayout.LayoutParams(0, WRAP, 1));
-        stats.addView(stat("기록 시간", elapsed), new LinearLayout.LayoutParams(0, WRAP, 1)); statPanel = stats; live.addView(stats, lp(8));
+        stats.addView(stat("기록 시간", elapsed), new LinearLayout.LayoutParams(0, WRAP, 1)); statPanel = stats; live.addView(stats, lp(7));
         LinearLayout cp = panel(); LinearLayout ch = row(); chartValue = text("", 15, Skin.TEXT, true);
         ch.addView(text("추정 정확도 · 최근 5분", 14.5f, Skin.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1)); ch.addView(chartValue); cp.addView(ch);
-        chart = new AccuracyChart(ctx); cp.addView(chart, lp(6)); chartPanel = cp; live.addView(cp, lp(8));
+        chart = new AccuracyChart(ctx); cp.addView(chart, lp(4)); chartPanel = cp; live.addView(cp, lp(7));
         LinearLayout lg = panel(); LinearLayout lh = row(); logBadge = text("", 13.5f, Skin.SUB, true); logBadge.setPadding(dp(9), dp(3), dp(9), dp(4));
         lh.addView(text("이번 기록 용량", 14.5f, Skin.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1)); lh.addView(logBadge); lg.addView(lh);
-        bar = new CapacityBar(ctx); lg.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(7))); ((LinearLayout.LayoutParams) bar.getLayoutParams()).topMargin = dp(8);
+        bar = new CapacityBar(ctx); lg.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(7))); ((LinearLayout.LayoutParams) bar.getLayoutParams()).topMargin = dp(6);
         LinearLayout lf = row(); logRemain = text("", 13.5f, Skin.SUB, false); logText = text("", 13.5f, Skin.SUB, false);
-        lf.addView(logRemain, new LinearLayout.LayoutParams(0, WRAP, 1)); lf.addView(logText); lg.addView(lf, lp(7)); live.addView(lg, lp(8));
+        lf.addView(logRemain, new LinearLayout.LayoutParams(0, WRAP, 1)); lf.addView(logText); lg.addView(lf, lp(5)); live.addView(lg, lp(7));
 
         // 기기 상태(기존 6개 카드 그대로)
         LinearLayout dev = pages[DEVICE]; dev.addView(text("기기 상태", 18, Skin.TEXT, true), lp(4));
@@ -113,12 +112,12 @@ final class KeeperUi {
 
     void render(KeeperModel m, String version, String message, float[][] history, boolean motion) {
         int col = Skin.accent(m.accent); boolean on = m.screen != KeeperModel.Mode.STOPPED && m.screen != KeeperModel.Mode.ERROR;
-        bg.tint(col); dot.setBackground(oval(col)); set(state, "v" + version + " · " + m.pill);
+        bg.tint(col); dot.setBackground(oval(col)); set(state, "v" + version);
         set(modeText, m.modeText); modeText.setTextColor(on ? col : Skin.SUB); set(requestText, m.requestText);
         set(notice, message); notice.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
         radar.show(m, motion && tab == LIVE);
         set(satellites, m.satellites); satellites.setVisibility(m.satellites.isEmpty() ? View.GONE : View.VISIBLE);
-        set(satelliteDetail, m.satelliteDetail); int sky = m.sky.isEmpty() ? View.GONE : View.VISIBLE; satelliteDetail.setVisibility(sky); legend.setVisibility(sky);
+        set(satelliteDetail, m.satelliteDetail); int sky = m.sky.isEmpty() ? View.GONE : View.VISIBLE; satelliteDetail.setVisibility(sky);
         set(lastFix, m.lastFix); set(provider, m.provider); set(elapsed, m.elapsed);
         statPanel.setVisibility(on ? View.VISIBLE : View.GONE); chartPanel.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) chart.show(history, col);
@@ -163,7 +162,7 @@ final class KeeperUi {
     private View stat(String name, TextView value) { LinearLayout v = vertical(); TextView n = text(name, 13.5f, Skin.SUB, false); n.setGravity(Gravity.CENTER); v.addView(n); v.addView(value, lp(4)); return v; }
     private LinearLayout vertical() { LinearLayout l = new LinearLayout(ctx); l.setOrientation(LinearLayout.VERTICAL); return l; }
     private LinearLayout row() { LinearLayout l = new LinearLayout(ctx); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
-    private LinearLayout panel() { LinearLayout l = vertical(); l.setBackground(Skin.glass(14 * d, px())); l.setPadding(dp(14), dp(10), dp(14), dp(11)); return l; }
+    private LinearLayout panel() { LinearLayout l = vertical(); l.setBackground(Skin.glass(14 * d, px())); l.setPadding(dp(14), dp(8), dp(14), dp(9)); return l; }
     private LinearLayout.LayoutParams lp(float top) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(MATCH, WRAP); l.topMargin = dp(top); return l; }
     private View line() { View v = new View(ctx); v.setBackgroundColor(Skin.LINE); v.setLayoutParams(new LinearLayout.LayoutParams(MATCH, px())); return v; }
     private static GradientDrawable oval(int c) { GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(c); return g; }
