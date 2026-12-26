@@ -1,0 +1,5 @@
+source_ref=refs/heads/fix/gnsskeeper-040
+source_sha=24f47987fda43fc39af2785a443e9ab6400672a0
+build_tools=36.0.0
+run_id=52002791410
+note=unsigned release APK; sign outside CI and verify cert SHA256 2473280c7bcaaa63543d39ee5b16a3b75150573f882d5c0efea887a7b6cb3038
