@@ -20,8 +20,8 @@ android {
         applicationId = "kr.magi.gnsskeeper"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.3.0"
+        versionCode = 14
+        versionName = "0.4.1"
     }
 
     buildFeatures { buildConfig = true }

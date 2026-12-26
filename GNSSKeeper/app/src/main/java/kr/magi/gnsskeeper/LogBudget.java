@@ -1,12 +1,13 @@
 package kr.magi.gnsskeeper;
 
 /**
- * v0.3 (§18-0): 20 MB per-session HARD cap over the whole session folder, metadata included.
+ * v0.3 (§18-0) per-session HARD cap, raised 20 → 100 MB in v0.4 (대표 지시 12/27: 약 7시간에서 기록이 멈춤 #8528),
+ * applied over the whole session folder, metadata included.
  * The last 64 KB is reserved for terminal/recovery events. Summary rows stop at cap − reserve;
  * nothing is ever written past the hard cap.
  */
 final class LogBudget {
-    static final long HARD_CAP_BYTES = 20L * 1024L * 1024L;
+    static final long HARD_CAP_BYTES = 100L * 1024L * 1024L;
     static final long TERMINAL_RESERVE_BYTES = 64L * 1024L;
     /**
      * G1V4 P1 (카산드라 #8025): session.json is rewritten via session.json.tmp → rename, so while the new copy is

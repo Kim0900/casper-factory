@@ -45,6 +45,10 @@ public final class LogExportActivity extends Activity {
         super.onCreate(saved);
         LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (20 * getResources().getDisplayMetrics().density); layout.setPadding(pad, pad, pad, pad);
+        layout.setOnApplyWindowInsetsListener((v, insets) -> { // SDK36 은 화면 끝까지 그리므로 시계·내비게이션 바를 피한다
+            android.graphics.Insets i = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(pad + i.left, pad + i.top, pad + i.right, pad + i.bottom); return insets;
+        });
         TextView title = new TextView(this); title.setText("로그 내보내기"); title.setTextSize(24); layout.addView(title);
         TextView description = new TextView(this);
         description.setText("기록을 중지한 뒤 세션을 선택하세요. CSV와 세션 정보를 ZIP으로 저장합니다.\n위치·시각 정보가 포함되며 ZIP 자체는 암호화되지 않습니다. 저장 위치와 공유 대상을 확인하세요.");

@@ -115,7 +115,7 @@ jobs:
           if-no-files-found: error
       # Q-1130-G1D: hand-off bundle for the apk-drop job (unsigned APK + apksigner.jar only).
       - name: Upload APK drop bundle
-        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030' || github.ref == 'refs/heads/fix/gnsskeeper-040')))
         uses: actions/upload-artifact@v4
         with:
           name: gnsskeeper-apk-drop-bundle
@@ -143,7 +143,7 @@ jobs:
   # contents: write is granted to this job only; force push is limited to apk-drop/gnsskeeper.
   apk-drop:
     needs: build
-    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030')))
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/gnsskeeper-030' || github.ref == 'refs/heads/fix/gnsskeeper-040')))
     runs-on: ubuntu-latest
     permissions:
       contents: write

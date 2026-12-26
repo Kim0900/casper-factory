@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,56 +14,61 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.widget.ImageView;
+import android.view.WindowInsets;
 import android.widget.TextView;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final int REQ_LOCATION = 10, REQ_NOTIFICATION = 11;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView state, detail;
-    private ImageView radar;
+    private KeeperUi ui;
+    private TextView detail;
     private String pendingMode, pendingCause = GnssKeeperService.CAUSE_MANUAL, notice = "";
     private boolean permissionInFlight, notificationChecked, waitingSettings;
-    private float angle;
+    private String hint = "";
+    private long hintUntil;
     private final Runnable refresh = new Runnable() {
         @Override public void run() { render(); handler.postDelayed(this, 1000); }
     };
-    private final Runnable rotate = new Runnable() {
-        @Override public void run() {
-            if (GnssSnapshot.running) { angle = (angle + 4.5f) % 360; radar.setRotation(angle); }
-            handler.postDelayed(this, 60);
-        }
-    };
     @Override protected void onCreate(Bundle saved) {
-        super.onCreate(saved); setContentView(R.layout.activity_main);
-        state = findViewById(R.id.txtState); detail = findViewById(R.id.txtDetail); radar = findViewById(R.id.imgRadar);
+        super.onCreate(saved);
+        ui = new KeeperUi(this, new KeeperUi.Actions() {
+            @Override public void start(String mode) { requestStart(mode); }
+            @Override public void stop() { requestStop(); }
+            @Override public void export() { startActivity(new Intent(MainActivity.this, LogExportActivity.class)); }
+            @Override public void appSettings() { openAppSettings(); }
+            @Override public void batterySettings() { openBatterySettings(); }
+            @Override public void hint(String text) { hint = text; hintUntil = SystemClock.elapsedRealtime() + 4000L; render(); }
+        });
+        setContentView(ui.root); detail = findViewById(R.id.txtDetail);
+        getWindow().setDecorFitsSystemWindows(false);
+        ui.root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            ui.setInsets(i.top, i.bottom); return insets;
+        });
         if (saved != null) {
             pendingMode = saved.getString("pending_mode"); notice = saved.getString("notice", "");
             pendingCause = saved.getString("pending_cause", GnssKeeperService.CAUSE_MANUAL);
             permissionInFlight = saved.getBoolean("permission_in_flight");
             notificationChecked = saved.getBoolean("notification_checked"); waitingSettings = saved.getBoolean("waiting_settings");
         }
-        findViewById(R.id.btnStartPassive).setOnClickListener(v -> requestStart(GnssSnapshot.MODE_PASSIVE));
-        findViewById(R.id.btnStartActive).setOnClickListener(v -> requestStart(GnssSnapshot.MODE_ACTIVE));
-        findViewById(R.id.btnStop).setOnClickListener(v -> {
-            pendingMode = null; waitingSettings = false;
-            try { startService(new Intent(this, GnssKeeperService.class).setAction(GnssKeeperService.ACTION_STOP)); }
-            catch (SecurityException | IllegalStateException ex) { notice = "중지 요청 실패: 앱을 다시 열어 확인하세요"; }
-            render();
-        });
-        findViewById(R.id.btnExport).setOnClickListener(v -> startActivity(new Intent(this, LogExportActivity.class)));
-        // §18-3: settings list navigation only — no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission/dialog.
-        findViewById(R.id.btnBatteryOpt).setOnClickListener(v -> {
-            try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
-            catch (RuntimeException ex) { notice = "설정 → 배터리에서 GNSS Keeper를 절전 예외 앱으로 추가하세요"; render(); }
-        });
         if (saved == null) handleRestore(getIntent());
-        findViewById(R.id.btnSettings).setOnClickListener(v -> {
-            pendingMode = null;
-            try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
-            catch (RuntimeException ex) { notice = "Android 설정에서 이 앱의 권한을 확인하세요"; render(); }
-        });
+    }
+    private void requestStop() {
+        pendingMode = null; waitingSettings = false;
+        try { startService(new Intent(this, GnssKeeperService.class).setAction(GnssKeeperService.ACTION_STOP)); }
+        catch (SecurityException | IllegalStateException ex) { notice = "중지 요청 실패: 앱을 다시 열어 확인하세요"; }
+        render();
+    }
+    // §18-3: settings list navigation only — no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission/dialog.
+    private void openBatterySettings() {
+        try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        catch (RuntimeException ex) { notice = "설정 → 배터리에서 GNSS Keeper를 절전 예외 앱으로 추가하세요"; render(); }
+    }
+    private void openAppSettings() {
+        pendingMode = null;
+        try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        catch (RuntimeException ex) { notice = "Android 설정에서 이 앱의 권한을 확인하세요"; render(); }
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent); handleRestore(intent);
@@ -145,10 +151,10 @@ public final class MainActivity extends Activity {
         out.putBoolean("waiting_settings", waitingSettings); super.onSaveInstanceState(out);
     }
     @Override protected void onResume() {
-        super.onResume(); handler.post(refresh); handler.post(rotate);
+        super.onResume(); handler.post(refresh);
         if (pendingMode != null && !permissionInFlight) continueStart();
     }
-    @Override protected void onPause() { handler.removeCallbacks(refresh); handler.removeCallbacks(rotate); super.onPause(); }
+    @Override protected void onPause() { handler.removeCallbacks(refresh); super.onPause(); }
     private static String age(long timestamp, long now) { return timestamp <= 0 ? "수신 없음" : String.format(Locale.KOREA, "%.1f초 전", Math.max(0, now - timestamp) / 1e9); }
     private void render() {
         long now = SystemClock.elapsedRealtimeNanos();
@@ -157,15 +163,13 @@ public final class MainActivity extends Activity {
         boolean freshFix = GnssSnapshot.running && GnssSnapshot.fresh(GnssSnapshot.lastFixElapsedRealtimeNanos, now);
         boolean freshStatus = GnssSnapshot.running && active && GnssSnapshot.fresh(GnssSnapshot.lastStatusNanos, now);
         boolean freshRaw = GnssSnapshot.running && active && GnssSnapshot.fresh(GnssSnapshot.lastMeasurementNanos, now);
-        String phase;
-        switch (GnssSnapshot.phase) {
-            case "RUNNING": phase = "실행 중"; break;
-            case "STARTING": phase = "시작 준비 중"; break;
-            case "STOPPING": phase = "기록 종료 중"; break;
-            case "ERROR": phase = "오류로 중지"; break;
-            default: phase = "중지";
-        }
-        state.setText("상태: " + phase + " · " + GnssSnapshot.mode + " · v" + BuildConfig.VERSION_NAME);
+        KeeperModel model = KeeperModel.of(KeeperModel.State.read(), now);
+        StringBuilder message = new StringBuilder();
+        if (SystemClock.elapsedRealtime() < hintUntil) message.append(hint);
+        for (String s : new String[]{notice, GnssSnapshot.lastError}) if (!s.isEmpty()) { if (message.length() > 0) message.append('\n'); message.append(s); }
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean motion = pm == null || !pm.isPowerSaveMode(); // 절전 모드에서는 회전 애니메이션을 돌리지 않는다
+        ui.render(model, BuildConfig.VERSION_NAME, message.toString(), GnssSnapshot.history.recent(now), motion);
         StringBuilder text = new StringBuilder();
         if (!notice.isEmpty()) text.append(notice).append("\n\n");
         if (!GnssSnapshot.lastError.isEmpty()) text.append(GnssSnapshot.lastError).append("\n\n");

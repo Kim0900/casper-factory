@@ -22,7 +22,7 @@ import java.util.UUID;
 
 /**
  * Worker-owned files. Each new session is exclusive; previous sessions are never appended.
- * v0.3: schema 3 (columns only appended at file ends, new constellation file), 20 MB hard cap (§18-0).
+ * v0.3: schema 3 (columns only appended at file ends, new constellation file), per-session hard cap (LogBudget).
  */
 final class CsvLogger implements Closeable {
     static final String SCHEMA_VERSION = "3";

@@ -149,7 +149,7 @@ public final class RecoveryV03Test {
         assertTrue(b.trySummary(850)); assertTrue(b.trySummary(50)); assertFalse(b.trySummary(1));
         assertTrue(b.capped()); assertFalse(b.trySummary(1));
         assertTrue(b.tryTerminal(90)); assertFalse(b.tryTerminal(20)); assertTrue(b.total() <= 1_000);
-        assertEquals(20L * 1024 * 1024, LogBudget.HARD_CAP_BYTES); assertEquals(64L * 1024, LogBudget.TERMINAL_RESERVE_BYTES);
+        assertEquals(100L * 1024 * 1024, LogBudget.HARD_CAP_BYTES); assertEquals(64L * 1024, LogBudget.TERMINAL_RESERVE_BYTES);
     }
     @Test public void cappedLoggerStopsSummaryWritesRecordsLogCapAndStillCloses() throws Exception {
         File root = Files.createTempDirectory("keeper-cap-").toFile();
