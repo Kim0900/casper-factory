@@ -1,0 +1,54 @@
+name: GNSSKeeper UI preview (screens to PNG)
+# 화면 코드를 그대로 PNG로 그려 gnsskeeper-ui-preview 브랜치에만 올린다. 키·Secrets 사용 없음.
+on:
+  push:
+    branches: [ 'fix/gnsskeeper-040' ]
+    paths:
+      - 'GNSSKeeper/**'
+      - '.github/workflows/gnsskeeper-ui-preview.yml'
+permissions:
+  contents: write
+concurrency:
+  group: gnsskeeper-ui-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.6.0' }
+      - name: Install Android API 36 and fonts
+        shell: bash
+        run: |
+          SDKM="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install 'platforms;android-36' 'build-tools;36.0.0'
+          sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
+      - name: Unit tests + render
+        id: t
+        continue-on-error: true
+        shell: bash
+        working-directory: GNSSKeeper
+        env:
+          KEEPER_PREVIEW_DIR: ${{ runner.temp }}/preview
+          KEEPER_PREVIEW_FONT: /usr/share/fonts/opentype/noto/NotoSansCJK
+        run: |
+          set -o pipefail; mkdir -p "$KEEPER_PREVIEW_DIR"
+          gradle :app:testReleaseUnitTest :app:lintRelease --no-daemon --continue 2>&1 | tee "$KEEPER_PREVIEW_DIR/log.txt"
+      - name: Publish to preview branch only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/preview/results"; cp GNSSKeeper/app/build/test-results/testReleaseUnitTest/*.xml "$RUNNER_TEMP/preview/results/" 2>/dev/null || true
+          cp GNSSKeeper/app/build/reports/lint-results-release.txt "$RUNNER_TEMP/preview/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/preview" && echo "${{ github.sha }} ${{ steps.t.outcome }}" > SHA && git init -q && git checkout -q -b gnsskeeper-ui-preview
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "GNSSKeeper UI preview ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gnsskeeper-ui-preview
+      - if: steps.t.outcome == 'failure'
+        run: exit 1

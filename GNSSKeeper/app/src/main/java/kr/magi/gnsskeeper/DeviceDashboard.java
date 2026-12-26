@@ -72,8 +72,8 @@ final class DeviceDashboard {
         view.setContentDescription(title + ": " + status.label + ", " + status.band.label + ", " + extra);
         if (!Integer.valueOf(status.band.color).equals(view.getTag())) {
             float density = view.getResources().getDisplayMetrics().density;
-            GradientDrawable card = new GradientDrawable(); card.setColor(0xff1b1e25);
-            card.setCornerRadius(12 * density); card.setStroke(Math.max(1, Math.round(2 * density)), status.band.color);
+            GradientDrawable card = new GradientDrawable(); card.setColor(0x33334560);
+            card.setCornerRadius(12 * density); card.setStroke(Math.max(1, Math.round(1.4f * density)), Skin.alpha(status.band.color, 170));
             view.setBackground(card); view.setTag(status.band.color);
         }
     }

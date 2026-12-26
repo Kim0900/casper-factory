@@ -420,7 +420,7 @@ public final class GnssKeeperService extends Service {
         }
         registeredElapsedNanos = SystemClock.elapsedRealtimeNanos();
         note("LOCATION_REGISTERED", plan.toString().replace(',', ' '));
-        if (sessions.current(e)) { GnssSnapshot.phase = "RUNNING"; GnssSnapshot.running = true; }
+        if (sessions.current(e)) { GnssSnapshot.sessionStartNanos = start; GnssSnapshot.phase = "RUNNING"; GnssSnapshot.running = true; }
     }
 
     /** Worker: persist the new process/session identity, flush deferred events and start notes, log GNSS hardware once. */
@@ -486,20 +486,24 @@ public final class GnssKeeperService extends Service {
             logger.logObserver(s); // This is the ONLY primary location writer, in BOTH modes.
             if (!valid(e)) return;
             maybeFirstFix(e, s);
-            if (logger.capped()) GnssSnapshot.lastError = "로그 상한(20 MB) 도달: 요약 기록 중지 · 위치 서비스는 계속";
+            if (logger.capped()) GnssSnapshot.lastError = "로그 상한(" + LogBudget.HARD_CAP_BYTES / 1048576L + " MB) 도달: 요약 기록 중지 · 위치 서비스는 계속";
             GnssSnapshot.lastGapMs = GnssSnapshot.lastObserverNanos == 0 ? -1 : (s.receivedNanos - GnssSnapshot.lastObserverNanos) / 1_000_000L;
             GnssSnapshot.lastObserverNanos = s.receivedNanos; GnssSnapshot.lastFixElapsedRealtimeNanos = s.fixNanos;
             GnssSnapshot.accuracyM = s.accuracy; GnssSnapshot.speedMps = s.speed;
             GnssSnapshot.sourceProvider = s.sourceProvider; GnssSnapshot.observerSamples++;
+            GnssSnapshot.history.add(s.receivedNanos, s.accuracy); // v0.4 화면 그래프(메모리)
+            GnssSnapshot.logUsedBytes = logger.budget.total(); GnssSnapshot.logCapped = logger.capped();
         } catch (IOException ex) { fail(e, "공통 관찰 CSV 기록 실패"); }
     }
     private void onStatus(GnssStatus s) {
         final long e = activeEpoch;
         int count = s.getSatelliteCount(), used = 0, l1 = 0, l5 = 0;
         float sum = 0, max = 0;
+        int[] svid = new int[count]; float[] az = new float[count], el = new float[count]; // v0.4 화면 표시용
         int[] cons = new int[count]; float[] freq = new float[count], cn0 = new float[count], bb = new float[count];
         boolean[] inFix = new boolean[count];
         for (int i = 0; i < count; i++) {
+            svid[i] = s.getSvid(i); az[i] = s.getAzimuthDegrees(i); el[i] = s.getElevationDegrees(i);
             cons[i] = s.getConstellationType(i); inFix[i] = s.usedInFix(i); cn0[i] = s.getCn0DbHz(i);
             freq[i] = s.hasCarrierFrequencyHz(i) ? s.getCarrierFrequencyHz(i) : Float.NaN;
             bb[i] = s.hasBasebandCn0DbHz(i) ? s.getBasebandCn0DbHz(i) : Float.NaN;
@@ -518,6 +522,7 @@ public final class GnssKeeperService extends Service {
             if (!valid(e)) return;
             GnssSnapshot.lastStatusNanos = received(); GnssSnapshot.satellitesVisible = count;
             GnssSnapshot.satellitesUsed = used; GnssSnapshot.l1Count = l1; GnssSnapshot.l5Count = l5;
+            GnssSnapshot.sky = SkyView.merge(cons, svid, az, el, cn0, inFix);
         } catch (IOException ex) { fail(activeEpoch, "GNSS 상태 기록 실패"); }
     }
     private void onMeasurements(GnssMeasurementsEvent event) {

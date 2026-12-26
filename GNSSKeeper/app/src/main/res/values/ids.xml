@@ -4,4 +4,15 @@
     <item name="exportSessions" type="id" />
     <item name="exportSelectAll" type="id" />
     <item name="exportSave" type="id" />
+    <item name="txtState" type="id" />
+    <item name="txtDetail" type="id" />
+    <item name="cardThermal" type="id" />
+    <item name="cardLocation" type="id" />
+    <item name="cardService" type="id" />
+    <item name="cardNetwork" type="id" />
+    <item name="cardPower" type="id" />
+    <item name="cardPermission" type="id" />
+    <item name="btnPrimary" type="id" />
+    <item name="btnSecondary" type="id" />
+    <item name="btnExport" type="id" />
 </resources>
