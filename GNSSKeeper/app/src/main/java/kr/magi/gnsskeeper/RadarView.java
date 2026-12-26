@@ -130,7 +130,7 @@ final class RadarView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(d); p.setColor(Skin.alpha(col, 120)); c.drawPath(landPath, p);
         p.setStrokeWidth(.7f * d); p.setColor(Skin.alpha(col, 44)); c.drawPath(gridPath, p);
         // 가운데 글자가 읽히도록 어둡게
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); p.setShader(shade); c.drawCircle(cx, cy, g, p); p.setShader(null); c.restore();
+        p.setStyle(Paint.Style.FILL); p.setColor(0x2C000000); p.setShader(shade); c.drawCircle(cx, cy, g, p); p.setShader(null); c.restore();
     }
     /** 고도 90도(머리 위) = 지구본 바로 바깥, 0도(지평선) = 바깥 원. */
     static float orbit(float R, float elevation) { return R * (.62f + .27f * (90f - elevation) / 90f); }
@@ -161,7 +161,7 @@ final class RadarView extends View {
             c.save(); Path ring = new Path(); ring.addCircle(cx, cy, R - 2 * d, Path.Direction.CW); c.clipPath(ring);
             Path core = new Path(); core.addCircle(cx, cy, g + d, Path.Direction.CW); c.clipOutPath(core); // 가운데 숫자를 덮지 않는다
             matrix.setRotate(angle - 90, cx, cy); sweep.setLocalMatrix(matrix);
-            p.setStyle(Paint.Style.FILL); p.setShader(sweep); c.drawCircle(cx, cy, R, p); p.setShader(null);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); p.setShader(sweep); c.drawCircle(cx, cy, R, p); p.setShader(null);
             double t = Math.toRadians(angle); float s = (float) Math.sin(t), k = (float) -Math.cos(t);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor(Skin.alpha(col, 230));
             c.drawLine(cx + s * g, cy + k * g, cx + s * R, cy + k * R, p); c.restore();
