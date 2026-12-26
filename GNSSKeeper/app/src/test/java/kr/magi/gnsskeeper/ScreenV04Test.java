@@ -103,9 +103,9 @@ public final class ScreenV04Test {
         KeeperUi ui = new KeeperUi(ctx, new KeeperUi.Actions() {
             public void start(String m) { } public void stop() { } public void export() { } public void appSettings() { } public void batterySettings() { } public void hint(String t) { }
         });
-        ui.setInsets(90, 60); ui.radar.fixedAngle = s.running ? angle : -1; ui.select(tab);
+        ui.setInsets(90, 60); ui.radar.fixedAngle = s.running ? angle % 360 : -1; ui.radar.fixedGlobe = name.startsWith("m_") ? angle / 4 : 0; ui.select(tab);
         float[][] h = new float[280][2]; for (int i = 0; i < 280; i++) { h[i][0] = 280 - i; h[i][1] = (float) (4.4 + 1.3 * Math.sin(i / 17.0) + .5 * Math.sin(i / 5.0)) + (i > 150 && i < 165 ? 5 : 0); }
-        ui.render(KeeperModel.of(s, NOW), "0.4.0", message, s.running ? h : new float[0][], false);
+        ui.render(KeeperModel.of(s, NOW), "0.4.1", message, s.running ? h : new float[0][], false);
         int w = 1233, hh = 2673; ui.root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hh, View.MeasureSpec.EXACTLY)); ui.root.layout(0, 0, w, hh);
         Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888); ui.root.draw(new Canvas(b)); assertTrue(b.getPixel(w / 2, hh / 2) != 0);
         String dir = System.getenv("KEEPER_PREVIEW_DIR");
@@ -116,8 +116,40 @@ public final class ScreenV04Test {
         KeeperModel.State l = state("ACTIVE"); l.fixNanos = NOW - 42 * S; l.logUsed = 13_000_000L; shot("2_late", l, "", KeeperUi.LIVE, 1f);
         shot("3_stopped", new KeeperModel.State(), "", KeeperUi.LIVE, 1f);
         KeeperModel.State p = state("PASSIVE"); p.provider = "fused"; shot("4_passive", p, "중지하려면 1초 동안 길게 누르세요", KeeperUi.LIVE, 1f);
-        if (System.getenv("KEEPER_PREVIEW_DIR") != null) for (int i = 0; i < 25; i++) shot(String.format("m_%02d", i), a, "", KeeperUi.LIVE, 1f, i * 14.4f); // 한 바퀴 5초
+        if (System.getenv("KEEPER_PREVIEW_DIR") != null) for (int i = 0; i < 100; i++) shot(String.format("m_%02d", i), a, "", KeeperUi.LIVE, 1f, i * 14.4f); // 회전선 5초, 지구본 20초
         shot("5_detail", a, "", KeeperUi.DETAIL, 1f);
+    }
+    /** 돌아가는 지구본: 5도마다 그린 땅을, 화면 점을 위도·경도로 되돌려 지도 자료와 직접 대조한다. */
+    @Test public void globeMatchesTheMapAtEveryAngle() {
+        List<float[]> rings = RadarView.land(RuntimeEnvironment.getApplication().getResources()); assertEquals(40, rings.size());
+        int n = 200; float g = 90, c0 = 100; Globe globe = new Globe(); android.graphics.Path path = new android.graphics.Path(), clip = new android.graphics.Path();
+        clip.addCircle(c0, c0, g, android.graphics.Path.Direction.CW); android.graphics.Paint p = new android.graphics.Paint(); p.setColor(0xFFFFFFFF);
+        double s0 = Math.sin(Globe.LAT0), k0 = Math.cos(Globe.LAT0); int inverted = 0;
+        for (int lon0 = 0; lon0 < 360; lon0 += 5) {
+            Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b); c.clipPath(clip); globe.land(rings, lon0, c0, c0, g, path); c.drawPath(path, p);
+            android.graphics.RectF box = new android.graphics.RectF(); path.computeBounds(box, true); if (box.width() > 5.9f * g) inverted++;
+            int all = 0, bad = 0;
+            for (int py = 0; py < n; py += 3) for (int px = 0; px < n; px += 3) {
+                double x = (px + .5 - c0) / g, y = -(py + .5 - c0) / g, r2 = x * x + y * y; if (r2 > .9) continue;
+                double z = Math.sqrt(1 - r2), lat = Math.toDegrees(Math.asin(y * k0 + z * s0)), lon = lon0 + Math.toDegrees(Math.atan2(x, z * k0 - y * s0));
+                boolean land = false; for (float[] a : rings) land |= inside(a, lon, lat);
+                all++; if (land != (b.getPixel(px, py) >>> 24 > 127)) bad++;
+            }
+            assertTrue("경도 " + lon0 + ": " + bad + "/" + all, bad < all * .05);
+        }
+        assertTrue("정반대 대륙 처리 경로가 실제로 시험돼야 한다", inverted > 0);
+    }
+    private static boolean inside(float[] a, double lon, double lat) {
+        for (int s = -720; s <= 360; s += 360) {
+            boolean in = false; double x0 = a[0];
+            for (int i = 2; i < a.length; i += 2) {
+                double x1 = x0 + Math.IEEEremainder(a[i] - x0, 360), y0 = a[i - 1], y1 = a[i + 1];
+                if (y0 > lat != y1 > lat && lon + s < x0 + (lat - y0) / (y1 - y0) * (x1 - x0)) in = !in;
+                x0 = x1;
+            }
+            if (in) return true;
+        }
+        return false;
     }
     @Test public void deviceTabWithRealActivity() throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));

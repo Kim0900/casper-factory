@@ -27,11 +27,10 @@ import java.util.List;
 
 /**
  * 레이더 화면. 위=북쪽(휴대폰이 향한 방향이 아님). 위성은 GnssStatus 의 실제 방위·고도로 찍고,
- * 안쪽일수록 높이 떠 있는 위성이다. 회전선은 장식이며 화면이 보이고 기록 중일 때만 돈다.
+ * 안쪽일수록 높이 떠 있는 위성이다. 회전선과 지구본 회전은 장식이며 화면이 보이고 기록 중일 때만 돈다.
  */
 final class RadarView extends View {
-    private static final long TURN_MS = 5000L, FRAME_MS = 33L;
-    private static final double LON0 = Math.toRadians(127.5), LAT0 = Math.toRadians(28);
+    private static final long TURN_MS = 5000L, GLOBE_MS = 20_000L, FRAME_MS = 33L;
     private static List<float[]> land;
     private final float d = getResources().getDisplayMetrics().density;
     private final float sp = Math.min(getResources().getDisplayMetrics().scaledDensity, d * 1.15f);
@@ -43,8 +42,12 @@ final class RadarView extends View {
     private int baseColor;
     private SweepGradient sweep;
     private boolean animate;
+    private final Globe globe = new Globe();
+    private final Path globeClip = new Path(), landPath = new Path(), gridPath = new Path();
+    private RadialGradient shade;
+    private long globeStart;
     /** 시험·미리보기용 고정 각도. 음수면 실제 시각으로 돈다. */
-    float fixedAngle = -1;
+    float fixedAngle = -1, fixedGlobe = 0;
 
     RadarView(Context c) { super(c); tp.setTextAlign(Paint.Align.CENTER); }
 
@@ -64,7 +67,7 @@ final class RadarView extends View {
     private float radius(int w) { return Math.min(w / 2f - 24 * d, 139 * d); }
     @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); base = null; }
 
-    private static synchronized List<float[]> land(Resources r) {
+    static synchronized List<float[]> land(Resources r) {
         if (land != null) return land;
         List<float[]> out = new ArrayList<>();
         try (BufferedReader in = new BufferedReader(new InputStreamReader(r.openRawResource(R.raw.land_outline), StandardCharsets.US_ASCII))) {
@@ -81,16 +84,7 @@ final class RadarView extends View {
         return land = out;
     }
 
-    /** 정사영. out = {x, y, 앞면(1/-1)}. 뒷면은 가장자리로 밀어 도형이 끊기지 않게 한다. */
-    private static void project(double lon, double lat, float cx, float cy, float r, float[] out) {
-        double a = Math.toRadians(lon) - LON0, b = Math.toRadians(lat);
-        double x = Math.cos(b) * Math.sin(a), y = Math.cos(LAT0) * Math.sin(b) - Math.sin(LAT0) * Math.cos(b) * Math.cos(a);
-        double z = Math.sin(LAT0) * Math.sin(b) + Math.cos(LAT0) * Math.cos(b) * Math.cos(a);
-        if (z < 0) { double n = Math.hypot(x, y); if (n > 1e-6) { x /= n; y /= n; } }
-        out[0] = cx + (float) (x * r); out[1] = cy - (float) (y * r); out[2] = z < 0 ? -1 : 1;
-    }
-
-    /** 바뀌지 않는 부분(눈금·지구본)은 한 번만 그려 둔다. */
+    /** 바뀌지 않는 부분(눈금·지구본 바탕)은 한 번만 그려 둔다. */
     private void buildBase(int col) {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
@@ -103,36 +97,8 @@ final class RadarView extends View {
         // 지구본
         p.setShader(new RadialGradient(cx - g * .3f, cy - g * .4f, g * 1.7f, new int[]{Skin.alpha(col, 74), Skin.alpha(col, 24), 0x22000000}, new float[]{0, .6f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, g, p); p.setShader(null);
-        c.save(); Path globe = new Path(); globe.addCircle(cx, cy, g, Path.Direction.CW); c.clipPath(globe);
-        float[] o = new float[3]; Path path = new Path();
-        for (float[] a : land(getResources())) {
-            boolean front = false, back = false; double at = 0; path.rewind();
-            for (int i = 0; i < a.length; i += 2) {
-                project(a[i], a[i + 1], cx, cy, g, o); front |= o[2] > 0;
-                double here = Math.atan2(o[1] - cy, o[0] - cx);
-                if (i == 0) path.moveTo(o[0], o[1]);
-                else {
-                    // 뒷면끼리는 곧은 선이 지구 한가운데를 가로지르므로 가장자리를 따라 잇는다.
-                    if (back && o[2] < 0) {
-                        double turn = Math.IEEEremainder(here - at, 2 * Math.PI); int steps = (int) (Math.abs(turn) / .08);
-                        for (int k = 1; k <= steps; k++) { double q = at + turn * k / (steps + 1); path.lineTo(cx + (float) Math.cos(q) * g, cy + (float) Math.sin(q) * g); }
-                    }
-                    path.lineTo(o[0], o[1]);
-                }
-                back = o[2] < 0; at = here;
-            }
-            if (!front) continue;
-            path.close();
-            p.setStyle(Paint.Style.FILL); p.setColor(Skin.alpha(col, 58)); c.drawPath(path, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(d); p.setColor(Skin.alpha(col, 120)); c.drawPath(path, p);
-        }
-        p.setStrokeWidth(.7f * d); p.setColor(Skin.alpha(col, 44));
-        for (int lon = -180; lon < 180; lon += 30) line(c, path, cx, cy, g, o, lon, true);
-        for (int lat = -60; lat <= 60; lat += 30) line(c, path, cx, cy, g, o, lat, false);
-        // 가운데 글자가 읽히도록 어둡게
-        p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(cx, cy + 4 * d, g, new int[]{0xB8050A14, 0x90050A14, 0}, new float[]{0, .62f, 1f}, Shader.TileMode.CLAMP));
-        c.drawCircle(cx, cy, g, p); p.setShader(null); c.restore();
+        globeClip.rewind(); globeClip.addCircle(cx, cy, g, Path.Direction.CW);
+        shade = new RadialGradient(cx, cy + 4 * d, g, new int[]{0xB8050A14, 0x90050A14, 0}, new float[]{0, .62f, 1f}, Shader.TileMode.CLAMP);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(Skin.alpha(col, 110)); p.setMaskFilter(new BlurMaskFilter(7 * d, BlurMaskFilter.Blur.NORMAL));
         c.drawCircle(cx, cy, g, p); p.setMaskFilter(null);
         p.setStrokeWidth(1.3f * d); p.setColor(Skin.alpha(col, 190)); c.drawCircle(cx, cy, g, p);
@@ -155,14 +121,16 @@ final class RadarView extends View {
         text(c, "동", cx + R + 13 * d, cy + 5 * d, 13.5f, Skin.SUB, true); text(c, "서", cx - R - 13 * d, cy + 5 * d, 13.5f, Skin.SUB, true);
         sweep = new SweepGradient(cx, cy, new int[]{0, 0, Skin.alpha(col, 120)}, new float[]{0, .83f, 1f});
     }
-    private void line(Canvas c, Path path, float cx, float cy, float g, float[] o, int fixed, boolean meridian) {
-        path.rewind(); boolean pen = false;
-        for (int v = meridian ? -90 : -180; v <= (meridian ? 90 : 180); v += 5) {
-            if (meridian) project(fixed, v, cx, cy, g, o); else project(v, fixed, cx, cy, g, o);
-            if (o[2] < 0) { pen = false; continue; }
-            if (pen) path.lineTo(o[0], o[1]); else { path.moveTo(o[0], o[1]); pen = true; }
-        }
-        c.drawPath(path, p);
+    /** 땅과 경위선. turn = 지금까지 돈 각도(0이면 한국이 가운데). 지구 자전처럼 왼쪽에서 오른쪽으로 흐른다. */
+    private void drawGlobe(Canvas c, int col, float cx, float cy, float g, float turn) {
+        double lon0 = Globe.KOREA - turn;
+        globe.land(land(getResources()), lon0, cx, cy, g, landPath); globe.grid(lon0, cx, cy, g, gridPath);
+        c.save(); c.clipPath(globeClip);
+        p.setStyle(Paint.Style.FILL); p.setColor(Skin.alpha(col, 58)); c.drawPath(landPath, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(d); p.setColor(Skin.alpha(col, 120)); c.drawPath(landPath, p);
+        p.setStrokeWidth(.7f * d); p.setColor(Skin.alpha(col, 44)); c.drawPath(gridPath, p);
+        // 가운데 글자가 읽히도록 어둡게
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); p.setShader(shade); c.drawCircle(cx, cy, g, p); p.setShader(null); c.restore();
     }
     /** 고도 90도(머리 위) = 지구본 바로 바깥, 0도(지평선) = 바깥 원. */
     static float orbit(float R, float elevation) { return R * (.62f + .27f * (90f - elevation) / 90f); }
@@ -185,7 +153,10 @@ final class RadarView extends View {
         c.drawBitmap(base, 0, 0, null);
         float R = radius(getWidth()), cx = getWidth() / 2f, cy = getHeight() / 2f, g = R * .58f;
         boolean moving = animating();
-        float angle = fixedAngle >= 0 ? fixedAngle : moving ? SystemClock.uptimeMillis() % TURN_MS * 360f / TURN_MS : -1; // 북쪽 기준 시계방향
+        long now = SystemClock.uptimeMillis();
+        if (!moving) globeStart = 0; else if (globeStart == 0) globeStart = now; // 멈추면 한국으로 돌아온다
+        drawGlobe(c, col, cx, cy, g, fixedAngle >= 0 ? fixedGlobe : moving ? (now - globeStart) % GLOBE_MS * 360f / GLOBE_MS : 0);
+        float angle = fixedAngle >= 0 ? fixedAngle : moving ? now % TURN_MS * 360f / TURN_MS : -1; // 북쪽 기준 시계방향
         if (angle >= 0) {
             c.save(); Path ring = new Path(); ring.addCircle(cx, cy, R - 2 * d, Path.Direction.CW); c.clipPath(ring);
             Path core = new Path(); core.addCircle(cx, cy, g + d, Path.Direction.CW); c.clipOutPath(core); // 가운데 숫자를 덮지 않는다
